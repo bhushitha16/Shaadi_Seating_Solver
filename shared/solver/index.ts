@@ -5,8 +5,8 @@ export { buildReport, computeDiff, hasErrors, pickBest, validate } from './repor
 
 import { optimize } from './optimize';
 import { buildReport, hasErrors, pickBest, validate } from './report';
-import type { Heater, SolveInput, SolveOutput } from './types';
-import { AVOID_OK, BESIDE_HEATER, tableWarmth, WARM_THRESHOLD } from './warmth';
+import type { Device, DeviceKind, Guest, SolveInput, SolveOutput } from './types';
+import { AVOID_OK, BESIDE_HEATER, COOL_THRESHOLD, tableClimate, WARM_THRESHOLD } from './warmth';
 
 /**
  * Same pipeline as the Step Functions state machine, run in one process:
@@ -29,6 +29,7 @@ export function solveLocal(input: SolveInput, seeds = [1, 2, 3, 4], timeBudgetMs
         seatsUsed: 0,
         seatsTotal: 0,
         warmSeats: 0,
+        coolSeats: 0,
         heaterWanted: 0,
         heaterMet: 0,
         avoidWanted: 0,
@@ -46,57 +47,78 @@ export function solveLocal(input: SolveInput, seeds = [1, 2, 3, 4], timeBudgetMs
   return out;
 }
 
-export interface HeaterSuggestion {
+export interface DeviceSuggestion {
+  kind: DeviceKind;
   x: number;
   y: number;
-  /** extra heater wishes met with the current seating */
+  radius: number;
+  /** net extra climate wishes met with the current seating */
   gain: number;
-  newlyWarmTables: string[];
+  changedTables: string[];
+}
+/** @deprecated use DeviceSuggestion */
+export type HeaterSuggestion = DeviceSuggestion;
+
+/** How many guests at a table have their climate wish met at climate c (toddlers beside a heater count −3). */
+function tableScore(seated: Guest[], c: number): number {
+  let s = 0;
+  for (const g of seated) {
+    if (g.heater === 'prefer' && c >= WARM_THRESHOLD) s++;
+    else if (g.heater === 'avoid' && (c <= COOL_THRESHOLD || c < AVOID_OK)) s += c <= COOL_THRESHOLD ? 1.2 : 1;
+    if (g.child && (g.age ?? 99) < 5 && c >= BESIDE_HEATER) s -= 3;
+  }
+  return s;
 }
 
 /**
- * Heater advisor: where would one more heater help most, given the current plan?
- * Tries points on a grid and scores: +1 per guest who wants warmth and newly gets it,
- * −1 per heater-avoider newly too warm, −3 per toddler newly right beside a heater.
+ * Advisor: where would one more heater (or cooler) help most, given the current plan?
+ * Tries points on a grid and scores the change in guests whose climate wish is met.
+ * Guests who want warmth count when their table becomes warm; guests who want it cool count
+ * when their table stops being warm, and a little extra when it becomes properly cool.
  */
-export function suggestHeater(
+export function suggestDevice(
   input: SolveInput,
   assignment: Record<string, string>,
+  kind: DeviceKind = 'heater',
   radius = 160,
   venue = { width: 1000, height: 700 },
   step = 20,
-): HeaterSuggestion | null {
-  const { tables, heaters, guests } = input;
+): DeviceSuggestion | null {
+  const { tables, devices, guests } = input;
   if (!tables.length) return null;
-  const before = new Map(tables.map((t) => [t.id, tableWarmth(t, heaters)]));
-  const byTable = new Map<string, typeof guests>();
+  const before = new Map(tables.map((t) => [t.id, tableClimate(t, devices)]));
+  const byTable = new Map<string, Guest[]>();
   for (const g of guests) {
     const tid = assignment[g.id];
     if (tid) byTable.set(tid, [...(byTable.get(tid) ?? []), g]);
   }
 
-  let best: HeaterSuggestion | null = null;
+  let best: DeviceSuggestion | null = null;
   for (let x = step; x < venue.width; x += step) {
     for (let y = step; y < venue.height; y += step) {
-      // don't put a heater on top of a table
+      // don't put a device on top of a table
       if (tables.some((t) => Math.hypot(t.x - x, t.y - y) < 62)) continue;
-      const trial: Heater[] = [...heaters, { id: 'trial', x, y, radius }];
+      const trial: Device[] = [...devices, { id: 'trial', kind, x, y, radius }];
       let gain = 0;
-      const newlyWarm: string[] = [];
+      const changed: string[] = [];
       for (const t of tables) {
+        if (Math.hypot(t.x - x, t.y - y) >= radius) continue;
         const b = before.get(t.id) ?? 0;
-        const a = tableWarmth(t, trial);
+        const a = tableClimate(t, trial);
         if (a === b) continue;
         const seated = byTable.get(t.id) ?? [];
-        if (b < WARM_THRESHOLD && a >= WARM_THRESHOLD) {
-          newlyWarm.push(t.id);
-          gain += seated.filter((g) => g.heater === 'prefer').length;
-        }
-        if (b < AVOID_OK && a >= AVOID_OK) gain -= seated.filter((g) => g.heater === 'avoid').length;
-        if (b < BESIDE_HEATER && a >= BESIDE_HEATER) gain -= 3 * seated.filter((g) => g.child && (g.age ?? 99) < 5).length;
+        const d = tableScore(seated, a) - tableScore(seated, b);
+        if (d !== 0) changed.push(t.id);
+        gain += d;
       }
-      if (!best || gain > best.gain) best = { x, y, gain, newlyWarmTables: newlyWarm };
+      gain = Math.round(gain);
+      if (!best || gain > best.gain) best = { kind, x, y, radius, gain, changedTables: changed };
     }
   }
   return best && best.gain > 0 ? best : null;
+}
+
+/** Back-compat wrapper. */
+export function suggestHeater(input: SolveInput, assignment: Record<string, string>, radius = 160, venue = { width: 1000, height: 700 }) {
+  return suggestDevice(input, assignment, 'heater', radius, venue);
 }

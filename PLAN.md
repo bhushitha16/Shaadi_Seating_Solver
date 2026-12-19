@@ -17,6 +17,7 @@
 - No DynamoDB / SavePlan. Weddings are saved in the browser (localStorage). The API uses Cognito **guest** access, so judges don't need to sign up.
 - Sample: **42 tables** (not 40), so 6 wheelchairs × 1.5 seats plus a late family still fit. The uncles are **Rakesh Sharma** and **Suresh Mathur**.
 - Without an `amplify_outputs.json`, the app solves in a browser Web Worker with the same code. The badge shows which one ran.
+- **Added after the plan:** coolers alongside heaters (table climate runs from −1 to +1; guests choose warm, any or cool), and an editable venue layout: size in metres, draggable and resizable stage/entrance/ramp/dance floor/buffet/pillars, zones derived from the layout automatically, click-to-add and auto-arranged tables, 3 presets, JSON export/import.
 
 ---
 

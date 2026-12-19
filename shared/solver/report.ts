@@ -8,14 +8,18 @@ import {
   isElderly,
   isToddler,
   seatUnits,
+  climateLabel,
+  climateText,
+  COOL_THRESHOLD,
+  tableClimate,
   tableWarmth,
   WARM_THRESHOLD,
-  warmthLabel,
 } from './warmth';
 
 export function validate(input: SolveInput): Diagnostic[] {
   const d: Diagnostic[] = [];
-  const { guests, tables, heaters, constraints } = input;
+  const { guests, tables, devices, constraints } = input;
+  const heaters = devices.filter((d) => (d.kind ?? 'heater') === 'heater');
   if (!tables.length) d.push({ level: 'error', message: 'There are no tables yet. Add tables on the Venue tab.' });
   if (!guests.length) d.push({ level: 'error', message: 'There are no guests yet. Import a CSV or load the sample wedding.' });
 
@@ -51,7 +55,7 @@ export function validate(input: SolveInput): Diagnostic[] {
   if (!heaters.length) {
     d.push({ level: 'warning', message: 'No heaters placed. Add heaters on the Venue tab so the solver knows which tables are warm.' });
   } else {
-    const warmSeats = tables.filter((t) => tableWarmth(t, heaters) >= WARM_THRESHOLD).reduce((s, t) => s + t.capacity, 0);
+    const warmSeats = tables.filter((t) => tableWarmth(t, devices) >= WARM_THRESHOLD).reduce((s, t) => s + t.capacity, 0);
     const wanted = guests.filter((g) => g.heater === 'prefer').length;
     if (wanted > warmSeats) {
       d.push({
@@ -90,10 +94,12 @@ export function computeDiff(guests: Guest[], previous: Record<string, string> | 
 
 /** Full report for a plan: hard violations, soft-penalty breakdown, stats and a reason list per guest. */
 export function buildReport(input: SolveInput, best: RunResult, runs?: RunResult[]): SolveOutput {
-  const { guests, tables, heaters, constraints } = input;
+  const { guests, tables, devices, constraints } = input;
+  const heaters = devices.filter((d) => (d.kind ?? 'heater') === 'heater');
   const tById = new Map<string, Table>(tables.map((t) => [t.id, t]));
   const gById = new Map(guests.map((g) => [g.id, g]));
-  const warm = new Map(tables.map((t) => [t.id, tableWarmth(t, heaters)]));
+  const clim = new Map(tables.map((t) => [t.id, tableClimate(t, devices)]));
+  const warm = new Map([...clim].map(([id, c]) => [id, Math.max(0, c)]));
   const a = best.assignment;
 
   const breakdown: Record<string, number> = {
@@ -145,31 +151,35 @@ export function buildReport(input: SolveInput, best: RunResult, runs?: RunResult
       reasons[g.id] = ['Not seated yet. Click Solve.'];
       continue;
     }
-    const wv = warm.get(t.id) ?? 0;
-    r.push(`${t.name} · warmth ${wv.toFixed(1)} (${warmthLabel(wv)})`);
+    const cv = clim.get(t.id) ?? 0;
+    const wv = Math.max(0, cv);
+    r.push(`${t.name} · ${climateText(cv)} (${climateLabel(cv)})`);
 
     if (g.heater === 'prefer') {
       heaterWanted++;
       if (wv >= WARM_THRESHOLD) {
         heaterMet++;
-        r.push('🔥 Wanted to sit near a heater: got a warm seat');
+        r.push('🔥 Wanted a warm spot: got a seat near a heater');
       } else {
         breakdown.heaterWishMissed++;
         const p = heaterPriority(g);
         r.push(
           p === 1
-            ? '❄️ Wanted a heater, but warm seats went first to wheelchair users and elders (80+, then 65+)'
-            : '❄️ Wanted a heater, but there weren\'t enough warm seats even for priority guests. Consider adding a heater.',
+            ? '🥶 Wanted a warm spot, but warm seats went first to wheelchair users and elders (80+, then 65+)'
+            : '🥶 Wanted a warm spot, but there weren\'t enough warm seats even for priority guests. Consider adding a heater.',
         );
       }
     } else if (g.heater === 'avoid') {
       avoidWanted++;
-      if (wv < AVOID_OK) {
+      if (cv <= COOL_THRESHOLD) {
         avoidMet++;
-        r.push('Asked to stay away from heaters ✓');
+        r.push('❄️ Wanted a cool spot: right by a cooler');
+      } else if (wv < AVOID_OK) {
+        avoidMet++;
+        r.push('❄️ Wanted a cool spot: kept away from the heaters');
       } else {
         breakdown.tooWarmForAvoiders++;
-        r.push('Asked to avoid heaters, but only warmer seats were left near their family');
+        r.push('Wanted a cool spot, but only warmer seats were left near their family');
       }
     }
 
@@ -232,6 +242,7 @@ export function buildReport(input: SolveInput, best: RunResult, runs?: RunResult
     seatsUsed: guests.reduce((s, g) => s + seatUnits(g), 0),
     seatsTotal: tables.reduce((s, t) => s + t.capacity, 0),
     warmSeats: tables.filter((t) => (warm.get(t.id) ?? 0) >= WARM_THRESHOLD).reduce((s, t) => s + t.capacity, 0),
+    coolSeats: tables.filter((t) => (clim.get(t.id) ?? 0) <= COOL_THRESHOLD).reduce((s, t) => s + t.capacity, 0),
     heaterWanted,
     heaterMet,
     avoidWanted,

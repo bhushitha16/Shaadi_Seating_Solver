@@ -14,7 +14,8 @@ import {
   isElderly,
   isToddler,
   seatUnits,
-  tableWarmth,
+  coolness,
+  tableClimate,
 } from './warmth';
 
 /** Penalty for one hard-constraint violation. Large compared with any soft move delta. */
@@ -45,7 +46,8 @@ export interface Problem {
   guests: Guest[];
   nT: number;
   nU: number;
-  warmth: number[];
+  /** per table, −1 (cooler) .. +1 (heater) */
+  climate: number[];
   cap: number[];
   accessible: boolean[];
   /** distance between tables in "table spacings" */
@@ -60,10 +62,11 @@ export interface Problem {
   prevTable: number[];
 }
 
-export function guestCost(g: Guest, warm: number, zones: string[], w: Weights): number {
+export function guestCost(g: Guest, climate: number, zones: string[], w: Weights): number {
+  const warm = Math.max(0, climate);
   let c = 0;
   if (g.heater === 'prefer') c += w.warmthPrefer * heaterPriority(g) * (1 - warm);
-  else if (g.heater === 'avoid') c += w.warmthAvoid * warm;
+  else if (g.heater === 'avoid') c += w.warmthAvoid * warm + w.coolWish * (1 - coolness(climate));
   if (isElderly(g) && zones.includes('draughty')) c += w.draughtElderly;
   if (isElderly(g) && zones.includes('near_stage')) c += w.stageElderly;
   if (isToddler(g) && warm >= BESIDE_HEATER) c += w.childHeater;
@@ -89,12 +92,12 @@ class UnionFind {
 
 export function buildProblem(input: SolveInput): Problem {
   const weights: Weights = { ...DEFAULT_WEIGHTS, ...(input.weights ?? {}) };
-  const { guests, tables, heaters, constraints } = input;
+  const { guests, tables, devices, constraints } = input;
   const nT = tables.length;
   const gIndex = new Map(guests.map((g, i) => [g.id, i]));
   const tIndex = new Map(tables.map((t, i) => [t.id, i]));
 
-  const warmth = tables.map((t) => tableWarmth(t, heaters));
+  const climate = tables.map((t) => tableClimate(t, devices));
   const cap = tables.map((t) => t.capacity);
   const accessible = tables.map((t) => t.zones.includes('accessible'));
 
@@ -203,7 +206,7 @@ export function buildProblem(input: SolveInput): Problem {
       let c = 0;
       for (const gi of u.guests) {
         const g = guests[gi];
-        c += guestCost(g, warmth[t], tables[t].zones, weights);
+        c += guestCost(g, climate[t], tables[t].zones, weights);
         if (g.wheelchair && !accessible[t]) c += HARD;
         if (input.mode === 'REPAIR' && prevTable[gi] >= 0 && prevTable[gi] !== t) c += weights.move;
       }
@@ -247,7 +250,7 @@ export function buildProblem(input: SolveInput): Problem {
     guests,
     nT,
     nU,
-    warmth,
+    climate,
     cap,
     accessible,
     dist,

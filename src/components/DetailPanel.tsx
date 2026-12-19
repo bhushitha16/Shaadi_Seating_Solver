@@ -1,4 +1,4 @@
-import { seatUnits, tableWarmth, warmthLabel, type HeaterPref } from '../../shared/solver';
+import { climateLabel, climateText, seatUnits, tableClimate, type HeaterPref } from '../../shared/solver';
 import type { Wedding } from '../store';
 import { seatColor } from './FloorPlan';
 import { HEATER_LABEL } from './GuestsPanel';
@@ -18,7 +18,7 @@ export function DetailPanel(p: Props) {
   const tableId = p.selectedTable ?? (guest ? w.plan?.assignment[guest.id] : undefined);
   const table = w.tables.find((t) => t.id === tableId);
   const seated = table ? w.guests.filter((g) => w.plan?.assignment[g.id] === table.id) : [];
-  const wv = table ? tableWarmth(table, w.heaters) : 0;
+  const wv = table ? tableClimate(table, w.devices) : 0;
 
   if (!guest && !table) {
     return (
@@ -45,7 +45,7 @@ export function DetailPanel(p: Props) {
             {guest.partyId} · {guest.side === 'bride' ? "Bride's side" : "Groom's side"}
           </div>
           <label className="field inline">
-            Heater
+            Climate
             <select value={guest.heater} onChange={(e) => p.onSetHeater(guest.id, e.target.value as HeaterPref)}>
               {(Object.keys(HEATER_LABEL) as HeaterPref[]).map((k) => (
                 <option key={k} value={k}>
@@ -75,7 +75,7 @@ export function DetailPanel(p: Props) {
             </span>
           </h3>
           <div className="muted tiny">
-            Warmth {wv.toFixed(2)} ({warmthLabel(wv)})
+            {climateText(wv)} ({climateLabel(wv)})
             {table.zones.length ? ` · ${table.zones.join(', ').replace('_', ' ')}` : ''}
           </div>
           <ul className="seated">
@@ -102,16 +102,19 @@ function Legend() {
   return (
     <div className="legend">
       <div>
-        <span className="dot" style={{ background: '#ea580c' }} /> wanted heater, got a warm seat
+        <span className="dot" style={{ background: '#ea580c' }} /> wanted warm, got a warm seat
       </div>
       <div>
-        <span className="dot" style={{ background: '#2563eb' }} /> wanted heater, seated cooler
+        <span className="dot" style={{ background: '#2563eb' }} /> wanted warm, seated cooler
       </div>
       <div>
-        <span className="dot" style={{ background: '#059669' }} /> avoids heater, seated away
+        <span className="dot" style={{ background: '#0891b2' }} /> wanted cool, right by a cooler
       </div>
       <div>
-        <span className="dot" style={{ background: '#9333ea' }} /> avoids heater, seated warmer
+        <span className="dot" style={{ background: '#059669' }} /> wanted cool, kept away from heat
+      </div>
+      <div>
+        <span className="dot" style={{ background: '#9333ea' }} /> wanted cool, seated warmer
       </div>
       <div>
         <span className="dot" style={{ background: '#a8a29e' }} /> no preference

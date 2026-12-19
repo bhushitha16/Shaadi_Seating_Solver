@@ -15,7 +15,7 @@ interface Props {
 
 type Filter = 'all' | 'prefer' | 'avoid' | 'wheelchair' | 'elderly' | 'cold';
 
-export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: '🔥 Near heater', neutral: '· No preference', avoid: '🌬️ Away from heater' };
+export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: '🔥 Warm spot (near a heater)', neutral: '· No preference', avoid: '❄️ Cool spot (away from heat, near a cooler)' };
 
 export function GuestsPanel(p: Props) {
   const { wedding: w } = p;
@@ -43,7 +43,7 @@ export function GuestsPanel(p: Props) {
         case 'elderly':
           return (g.age ?? 0) >= 65;
         case 'cold':
-          return g.heater === 'prefer' && (reasons[g.id] ?? []).some((r) => r.startsWith('❄️'));
+          return g.heater === 'prefer' && (reasons[g.id] ?? []).some((r) => r.startsWith('🥶'));
         default:
           return true;
       }
@@ -75,16 +75,16 @@ export function GuestsPanel(p: Props) {
       </div>
 
       <p className="hint">
-        <b>{w.guests.length}</b> guests · <b>{counts.prefer}</b> want to sit near a heater · <b>{counts.avoid}</b> want to stay away
+        <b>{w.guests.length}</b> guests · <b>{counts.prefer}</b> want a warm spot · <b>{counts.avoid}</b> want it cool
       </p>
 
       <div className="row gap">
         <input className="grow" placeholder="Search name or family…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter guests">
           <option value="all">All</option>
-          <option value="prefer">🔥 Want heater</option>
-          <option value="cold">❄️ Wanted heater, didn't get it</option>
-          <option value="avoid">🌬️ Avoid heater</option>
+          <option value="prefer">🔥 Want warm</option>
+          <option value="cold">🥶 Wanted warm, didn't get it</option>
+          <option value="avoid">❄️ Want cool</option>
           <option value="elderly">👵 65+</option>
           <option value="wheelchair">♿ Wheelchair</option>
         </select>
@@ -110,11 +110,11 @@ export function GuestsPanel(p: Props) {
               value={g.heater}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => p.onSetHeater(g.id, e.target.value as HeaterPref)}
-              aria-label={`Heater preference for ${g.name}`}
+              aria-label={`Climate preference for ${g.name}`}
             >
-              <option value="prefer">🔥 Near</option>
+              <option value="prefer">🔥 Warm</option>
               <option value="neutral">· Any</option>
-              <option value="avoid">🌬️ Away</option>
+              <option value="avoid">❄️ Cool</option>
             </select>
           </li>
         ))}

@@ -61,7 +61,10 @@ export function parseGuestsCsv(text: string): ParsedGuests {
   const warnings: string[] = [];
   if (!rows.length) return { guests: [], keepApart: [], warnings: ['The file is empty.'] };
   const head = rows[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
-  const col = (name: string) => head.indexOf(name);
+  const col = (name: string) => {
+    const i = head.indexOf(name);
+    return i >= 0 || name !== 'heater' ? i : head.indexOf('climate');
+  };
   const iName = col('name');
   if (iName < 0) return { guests: [], keepApart: [], warnings: ['The CSV needs a "name" column.'] };
 

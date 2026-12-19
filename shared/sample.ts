@@ -2,12 +2,8 @@
 // 400 guests, 42 tables of 10, 6 heaters, a draughty entrance, an accessible ramp, and two uncles who must not meet.
 
 import { mulberry32 } from './solver/optimize';
-import type { Constraints, Guest, Heater, HeaterPref, Side, Table, Zone } from './solver/types';
-
-export const VENUE = { width: 1000, height: 700 };
-export const STAGE = { x: 380, y: 20, w: 240, h: 60 };
-export const ENTRANCE = { x: 400, y: 680, w: 200 };
-export const RAMP = { x: 0, y: 260, h: 180 };
+import { shamianaLayout, zonesFor, type VenueLayout } from './layout';
+import type { Constraints, Device, Guest, HeaterPref, Side, Table } from './solver/types';
 
 const MALE = ['Rakesh', 'Suresh', 'Mahesh', 'Ramesh', 'Anil', 'Sunil', 'Vijay', 'Ajay', 'Sanjay', 'Manoj', 'Deepak', 'Rajesh', 'Alok', 'Vivek', 'Rohit', 'Amit', 'Nikhil', 'Arjun', 'Kabir', 'Ishaan', 'Aarav', 'Vihaan', 'Rohan', 'Kunal', 'Yash', 'Harsh', 'Pranav', 'Gopal', 'Mohan', 'Shyam', 'Hari', 'Girish', 'Naveen', 'Tarun', 'Varun', 'Siddharth', 'Dev', 'Om', 'Krishna', 'Lakshman'];
 const FEMALE = ['Kamla', 'Savitri', 'Shanti', 'Sushila', 'Usha', 'Asha', 'Meena', 'Rekha', 'Sunita', 'Anita', 'Neha', 'Pooja', 'Priya', 'Kavita', 'Swati', 'Ritu', 'Shalini', 'Divya', 'Ananya', 'Diya', 'Myra', 'Aadhya', 'Saanvi', 'Isha', 'Tanvi', 'Riya', 'Sneha', 'Nisha', 'Geeta', 'Lata', 'Radha', 'Parvati', 'Lalita', 'Vandana', 'Jyoti', 'Mansi', 'Kiara', 'Anika', 'Pari', 'Tara'];
@@ -37,37 +33,36 @@ const FRIEND_SURNAMES = ['Iyer', 'Nair', 'Reddy', 'Das', 'Bose', 'Singh', 'Khan'
 export interface SampleWedding {
   name: string;
   guests: Guest[];
+  layout: VenueLayout;
   tables: Table[];
-  heaters: Heater[];
+  devices: Device[];
   constraints: Constraints;
 }
 
-export function makeTables(): Table[] {
+export function makeTables(layout: VenueLayout = shamianaLayout()): Table[] {
   const tables: Table[] = [];
   const cols = 7;
   const rows = 6;
   let n = 1;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const zones: Zone[] = [];
-      if (c === 0) zones.push('accessible');
-      if (r === 0 && c >= 2 && c <= 4) zones.push('near_stage');
-      if ((r === 5 && c >= 1 && c <= 5) || (r === 4 && c === 3)) zones.push('draughty');
-      tables.push({ id: `T${n}`, name: `Table ${n}`, capacity: 10, zones, x: 100 + c * 133, y: 150 + r * 95 });
+      const x = 100 + c * 133;
+      const y = 150 + r * 95;
+      tables.push({ id: `T${n}`, name: `Table ${n}`, capacity: 10, zones: zonesFor(x, y, layout), x, y });
       n++;
     }
   }
   return tables;
 }
 
-export function makeHeaters(): Heater[] {
+export function makeDevices(): Device[] {
   return [
-    { id: 'H1', x: 45, y: 292, radius: 165 }, // by the ramp, warms two accessible tables
-    { id: 'H2', x: 300, y: 245, radius: 140 },
-    { id: 'H3', x: 699, y: 245, radius: 140 },
-    { id: 'H4', x: 960, y: 197, radius: 165 },
-    { id: 'H5', x: 300, y: 690, radius: 140 }, // fighting the draught at the entrance
-    { id: 'H6', x: 700, y: 690, radius: 140 },
+    { id: 'H1', kind: 'heater', x: 45, y: 292, radius: 165 }, // by the ramp, warms two accessible tables
+    { id: 'H2', kind: 'heater', x: 300, y: 245, radius: 140 },
+    { id: 'H3', kind: 'heater', x: 699, y: 245, radius: 140 },
+    { id: 'H4', kind: 'heater', x: 960, y: 197, radius: 165 },
+    { id: 'H5', kind: 'heater', x: 300, y: 690, radius: 140 }, // fighting the draught at the entrance
+    { id: 'H6', kind: 'heater', x: 700, y: 690, radius: 140 },
   ];
 }
 
@@ -183,8 +178,9 @@ export function makeSampleWedding(): SampleWedding {
   return {
     name: 'Sharma–Verma Winter Shaadi, Jaipur',
     guests,
+    layout: shamianaLayout(),
     tables: makeTables(),
-    heaters: makeHeaters(),
+    devices: makeDevices(),
     constraints: { keepApart: [[rakesh.id, suresh.id]], keepTogether: [] },
   };
 }

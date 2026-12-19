@@ -76,10 +76,10 @@ export function ChangesPanel({ wedding: w, onAddGuests }: Props) {
           <label className="check" title="Uses a wheelchair">
             <input type="checkbox" checked={r.wheelchair} onChange={(e) => set(i, { wheelchair: e.target.checked })} />♿
           </label>
-          <select value={r.heater} onChange={(e) => set(i, { heater: e.target.value as HeaterPref })} aria-label="Heater preference">
-            <option value="prefer">🔥 Near</option>
+          <select value={r.heater} onChange={(e) => set(i, { heater: e.target.value as HeaterPref })} aria-label="Climate preference">
+            <option value="prefer">🔥 Warm</option>
             <option value="neutral">· Any</option>
-            <option value="avoid">🌬️ Away</option>
+            <option value="avoid">❄️ Cool</option>
           </select>
         </div>
       ))}

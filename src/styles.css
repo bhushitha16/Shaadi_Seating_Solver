@@ -127,13 +127,19 @@ select.pref-avoid { background: #e9fbf3; border-color: #86efac; }
 
 /* ---- floor plan */
 .floorplan { width: 100%; max-width: 1150px; height: auto; background: #fffdf9; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(80, 40, 10, 0.06); touch-action: none; user-select: none; }
-.floorplan.tool-heater { cursor: crosshair; }
+.floorplan.placing, .floorplan.placing * { cursor: crosshair !important; }
 .venue-bg { fill: #fffdf9; }
-.stage { fill: #fde7ef; stroke: var(--maroon); stroke-width: 1.5; }
-.entrance { fill: #dbeafe; stroke: #60a5fa; }
-.ramp { fill: #ede9fe; stroke: #a78bfa; }
-.venue-label { font-size: 15px; fill: var(--maroon); font-weight: 600; }
-.venue-label.small { font-size: 12px; fill: #475569; }
+.walls { fill: none; stroke: #6b4f3a; stroke-width: 5; rx: 4; }
+.feature rect:first-child { cursor: move; stroke-width: 1.5; }
+.feature-stage rect:first-child { fill: #fde7ef; stroke: var(--maroon); }
+.feature-entrance rect:first-child { fill: #dbeafe; stroke: #60a5fa; }
+.feature-ramp rect:first-child { fill: #ede9fe; stroke: #a78bfa; }
+.feature-dance_floor rect:first-child { fill: url(#dancefloor); stroke: #c026d3; }
+.feature-buffet rect:first-child { fill: #fef3c7; stroke: #b45309; }
+.feature-pillar rect:first-child { fill: #a8a29e; stroke: #57534e; }
+.feature.selected rect:first-child { stroke: #111; stroke-width: 2.5; stroke-dasharray: 6 3; }
+.feature-label { font-size: 13px; fill: #4a3628; font-weight: 600; }
+.resize-handle { fill: #fff; stroke: #111; stroke-width: 1.5; cursor: nwse-resize; }
 .table-top { stroke: #b8a898; stroke-width: 1.5; cursor: grab; }
 .table-top.over { stroke: var(--bad); stroke-width: 3; }
 .table.selected .table-top { stroke: var(--maroon); stroke-width: 3; }
@@ -146,11 +152,13 @@ select.pref-avoid { background: #e9fbf3; border-color: #86efac; }
 .seat.added { stroke: #facc15; stroke-width: 3.5; animation: blink 1.2s ease-in-out 4; }
 .seat.sel { stroke: #111; stroke-width: 3; }
 @keyframes blink { 50% { stroke: #f97316; } }
-.heater { cursor: grab; }
-.heater-base { fill: #fff7ed; stroke: #f97316; stroke-width: 2; }
-.heater.selected .heater-base { stroke: var(--maroon); stroke-width: 3; }
-.heater-base.ghost { stroke-dasharray: 4 3; fill: rgba(255, 247, 237, 0.7); }
-.ghost-label { font-size: 12px; font-weight: 700; fill: #c2410c; }
+.device { cursor: grab; }
+.device-base { fill: #fff7ed; stroke: #f97316; stroke-width: 2; }
+.device-cooler .device-base { fill: #ecfeff; stroke: #0891b2; }
+.device.selected .device-base { stroke: var(--maroon); stroke-width: 3; }
+.device-base.ghost { stroke-dasharray: 4 3; fill: rgba(255, 255, 255, 0.7); }
+.ghost-label { font-size: 12px; font-weight: 700; fill: #c2410c; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.device-cooler .ghost-label { fill: #0e7490; }
 .apart-line { stroke: var(--bad); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .apart-label { font-size: 12px; fill: var(--bad); font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 
@@ -196,3 +204,12 @@ select.pref-avoid { background: #e9fbf3; border-color: #86efac; }
   .print-card h2 { font-size: 16px; }
   .print-card ol { margin: 6px 0; padding-left: 20px; font-size: 12px; }
 }
+
+/* ---- venue editor */
+.palette { margin-top: 6px; }
+.palette button { font-size: 12px; padding: 4px 8px; }
+.editor { border: 1px solid var(--line); background: #fffaf4; border-radius: 10px; padding: 4px 10px 10px; margin: 12px 0; }
+.editor h3 { margin-top: 8px; }
+button.linkish { border: none; background: none; padding: 0; color: var(--maroon); text-decoration: underline; font-size: inherit; }
+.self-end { align-self: flex-end; margin-bottom: 8px; }
+.field input[type='number'] { width: 100%; }

@@ -2,6 +2,7 @@
 // Used by the React app, the Lambda functions and the tests.
 
 export type Zone = 'draughty' | 'accessible' | 'near_stage';
+/** Climate wish: 'prefer' = wants a warm spot, 'avoid' = wants a cool spot (away from heaters, near coolers). */
 export type HeaterPref = 'prefer' | 'neutral' | 'avoid';
 export type Side = 'bride' | 'groom';
 
@@ -25,11 +26,16 @@ export interface Table {
   zones: Zone[];
   x: number;
   y: number;
+  /** true once the planner edits zones by hand; otherwise zones are derived from the venue layout */
+  manualZones?: boolean;
 }
 
-/** A patio heater on the floor plan. Units are floor-plan units (1 unit ≈ 2 cm, venue is 1000 × 700). */
-export interface Heater {
+export type DeviceKind = 'heater' | 'cooler';
+
+/** A patio heater or an air cooler / fan on the floor plan. Units: 50 floor-plan units = 1 metre. */
+export interface Device {
   id: string;
+  kind: DeviceKind;
   x: number;
   y: number;
   radius: number;
@@ -43,8 +49,10 @@ export interface Constraints {
 export interface Weights {
   /** per (1 - warmth) for a guest who prefers the heater, multiplied by their priority */
   warmthPrefer: number;
-  /** per warmth for a guest who wants to avoid the heater */
+  /** per warmth for a guest who wants a cool spot */
   warmthAvoid: number;
+  /** per (1 - coolness) for a guest who wants a cool spot (only matters once coolers exist) */
+  coolWish: number;
   /** elderly guest (65+) at a draughty table */
   draughtElderly: number;
   /** child under 5 at a table right beside a heater (safety) */
@@ -62,6 +70,7 @@ export interface Weights {
 export const DEFAULT_WEIGHTS: Weights = {
   warmthPrefer: 10,
   warmthAvoid: 8,
+  coolWish: 5,
   draughtElderly: 25,
   childHeater: 60,
   stageElderly: 6,
@@ -75,7 +84,7 @@ export type SolveMode = 'SOLVE' | 'REPAIR';
 export interface SolveInput {
   guests: Guest[];
   tables: Table[];
-  heaters: Heater[];
+  devices: Device[];
   constraints: Constraints;
   weights?: Partial<Weights>;
   /** guestId -> tableId from the plan being repaired */
@@ -103,6 +112,7 @@ export interface PlanStats {
   seatsUsed: number;
   seatsTotal: number;
   warmSeats: number;
+  coolSeats: number;
   heaterWanted: number;
   heaterMet: number;
   avoidWanted: number;

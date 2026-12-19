@@ -1,18 +1,20 @@
 # 🔥 Shaadi Seating Solver
 
-**Seat 400 guests at a winter wedding, where everyone wants the table next to the heater.**
+**Seat 400 guests at a winter wedding, where everyone wants the table next to the heater (and the young cousins want the cooler by the dance floor).**
 
 Built for WeMakeDevs × AWS Builder Center **Winter Hacks** (Dec 17–20, 2026).
 
-Upload a guest list, place the heaters on the floor plan, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
+Upload a guest list, draw your venue (or start from a preset), place heaters and coolers, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
 
-- gives **warm seats to the guests who asked for them**, oldest and most vulnerable first, and keeps guests who run hot away from the heaters
+- gives **warm seats to the guests who asked for them**, oldest and most vulnerable first, and seats guests who asked for a **cool spot** away from heaters and next to coolers
 - puts **wheelchair users at accessible tables** by the ramp (a wheelchair takes 1.5 seats, because a chair is removed)
 - keeps **the two uncles at separate tables**
 - keeps **families together** and keeps **toddlers off the table right beside a heater**
 - **explains every seat** ("Table 8 · warmth 0.6 · 🔥 wanted a heater, got a warm seat · with their whole family")
 
-When a family **RSVPs at the last minute**, press **Repair plan**. The new family is seated with as few other guests moved as possible, so place cards you've already printed stay valid. The **heater advisor** tells you where one more rented heater would help the most guests.
+When a family **RSVPs at the last minute**, press **Repair plan**. The new family is seated with as few other guests moved as possible, so place cards you've already printed stay valid. The **climate advisor** tells you where one more rented heater or cooler would help the most guests.
+
+**Your venue, your layout:** set the size in metres; drag and resize the stage, entrances, ramp, dance floor, buffet and pillars; click to add tables or auto-arrange them in a grid. Presets: lawn *shamiana*, banquet hall, rooftop terrace. Table zones follow the layout automatically (near an entrance = draughty, near the ramp = accessible, near the stage or dance floor = loud), and you can override them by hand. Layouts can be exported and re-imported as JSON.
 
 ## Where AWS fits
 
@@ -41,12 +43,12 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 
 ## How the solver works
 
-1. **Warmth model:** each heater warms tables within its radius, fading linearly with distance. Warmth from several heaters adds up, and draughty tables lose 0.3. A table at warmth ≥ 0.5 is a "warm seat".
+1. **Climate model:** each table gets a climate from −1 (right by a cooler) to +1 (right by a heater). Every device fades linearly to zero at its reach, devices of the same kind add up, and draughty tables lose 0.3. Climate ≥ 0.5 is a "warm seat" and ≤ −0.5 is a "cool seat".
 2. **Units:** families (`party_id`) are seated as one unit. A family bigger than a table is split across neighbouring tables, and so is a family containing a keep-apart pair.
 3. **Greedy start:** the hardest units go first (wheelchair → 80+ → 65+ → size). A unit that can't fit anywhere gets room made for it by moving smaller units elsewhere.
 4. **Simulated annealing:** the search moves or swaps units, minimising `10 000 × hard violations + soft penalties`:
    - heater-wish penalty = priority × (1 − warmth), with priority 3 for wheelchair users and 80+, 2 for 65+, 1 for others
-   - heater-avoider penalty = warmth
+   - cool-spot penalty = warmth + (1 − coolness)
    - elderly guests in a draught or by the speakers, toddlers beside a heater, split families, friends apart
 5. **Repair mode:** starts from the previous plan and adds a penalty for every guest who moves.
 6. **Step Functions** runs six seeds in parallel and keeps the best: fewest hard violations, then lowest penalty.
@@ -56,7 +58,7 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (browser solver)
-npm test             # 18 solver tests
+npm test             # 26 tests (solver, coolers, layouts, CSV)
 npm run sample       # regenerate sample-data/*.csv
 ```
 
@@ -80,7 +82,7 @@ For the public URL: push this repo to GitHub, then in the AWS Amplify console ch
 | `side` | bride / groom | |
 | `age` | 82 | |
 | `wheelchair` | yes / no | |
-| `heater` | prefer / neutral / avoid | blank = prefer for 65+, otherwise neutral |
+| `heater` (or `climate`) | prefer / neutral / avoid (also warm / cool) | prefer = warm spot, avoid = cool spot; blank = prefer for 65+, otherwise neutral |
 | `knows` | g012;g013 | ids or names, `;`-separated |
 | `keep_apart_from` | Suresh Mathur | ids or names, `;`-separated |
 
@@ -90,6 +92,7 @@ See [sample-data/guests.csv](sample-data/guests.csv) for all 400 sample guests.
 
 ```
 shared/solver/   the solver (types, warmth model, units, annealing, report). Shared by browser, Lambda and tests
+shared/layout.ts venue layout: features, automatic zones, presets, auto-arrange, heater placement
 shared/sample.ts deterministic 400-guest sample wedding
 src/             React app (floor plan, panels, AWS/browser solve)
 amplify/         Amplify Gen 2 backend: auth, data, functions, Step Functions state machine

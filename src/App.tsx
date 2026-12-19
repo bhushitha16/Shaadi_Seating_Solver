@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { planToCsv } from '../shared/csv';
-import { suggestHeater, type Guest, type HeaterSuggestion, type SolveInput, type SolveMode } from '../shared/solver';
+import { FEATURES } from '../shared/layout';
+import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../shared/solver';
 import { cloudEnabled, solve } from './api';
 import { ChangesPanel } from './components/ChangesPanel';
 import { DetailPanel } from './components/DetailPanel';
 import { FloorPlan, type Tool } from './components/FloorPlan';
 import { GuestsPanel } from './components/GuestsPanel';
-import { VenuePanel } from './components/VenuePanel';
-import { download, emptyWedding, isPlanStale, nextGuestId, sampleWedding, useWedding, type Wedding } from './store';
+import { newTableAt, VenuePanel } from './components/VenuePanel';
+import { download, emptyWedding, isPlanStale, newId, sampleWedding, useWedding, type Wedding } from './store';
 
 type Tab = 'guests' | 'venue' | 'changes';
 
@@ -15,7 +16,7 @@ function toInput(w: Wedding, mode: SolveMode): SolveInput {
   return {
     guests: w.guests,
     tables: w.tables,
-    heaters: w.heaters,
+    devices: w.devices,
     constraints: w.constraints,
     mode,
     previous: mode === 'REPAIR' ? w.plan?.assignment : undefined,
@@ -28,11 +29,12 @@ export default function App() {
   const [tool, setTool] = useState<Tool>('select');
   const [selTable, setSelTable] = useState<string>();
   const [selGuest, setSelGuest] = useState<string>();
-  const [selHeater, setSelHeater] = useState<string>();
+  const [selDevice, setSelDevice] = useState<string>();
+  const [selFeature, setSelFeature] = useState<string>();
   const [busy, setBusy] = useState<SolveMode | null>(null);
   const [toast, setToast] = useState<{ kind: 'info' | 'warn' | 'error'; text: string } | null>(null);
   const [showGlow, setShowGlow] = useState(true);
-  const [suggestion, setSuggestion] = useState<HeaterSuggestion | null | undefined>();
+  const [suggestion, setSuggestion] = useState<DeviceSuggestion | null | undefined>();
   const [useCloud, setUseCloud] = useState(cloudEnabled);
 
   const stale = isPlanStale(w);
@@ -74,6 +76,40 @@ export default function App() {
   const addGuests = (gs: Guest[]) => {
     edit((x) => ({ guests: [...x.guests, ...gs] }));
     notify('info', `Added ${gs.length} guest${gs.length === 1 ? '' : 's'}. Press “Repair plan” to seat them without reshuffling everyone.`);
+  };
+
+  const clearSelection = () => {
+    setSelTable(undefined);
+    setSelGuest(undefined);
+    setSelDevice(undefined);
+    setSelFeature(undefined);
+  };
+
+  const place = (t: Exclude<Tool, 'select'>, x: number, y: number) => {
+    if (t === 'heater' || t === 'cooler') {
+      const id = newId(t === 'heater' ? 'H' : 'C');
+      edit((wd) => ({ devices: [...wd.devices, { id, kind: t, x, y, radius: 150 }] }));
+      clearSelection();
+      setSelDevice(id);
+    } else if (t === 'table') {
+      const table = newTableAt(w.tables, x, y, w.tables[0]?.capacity ?? 10);
+      edit((wd) => ({ tables: [...wd.tables, table] }));
+      clearSelection();
+      setSelTable(table.id);
+    } else {
+      const info = FEATURES[t];
+      const id = newId('F');
+      const { w: fw, h: fh } = info.defaultSize;
+      edit((wd) => ({
+        layout: {
+          ...wd.layout,
+          features: [...wd.layout.features, { id, kind: t, x: Math.max(0, Math.min(wd.layout.width - fw, x - fw / 2)), y: Math.max(0, Math.min(wd.layout.height - fh, y - fh / 2)), w: fw, h: fh }],
+        },
+      }));
+      clearSelection();
+      setSelFeature(id);
+      setTool('select');
+    }
   };
 
   const canRepair = Boolean(plan && Object.keys(plan.assignment).length);
@@ -144,8 +180,8 @@ export default function App() {
           <>
             <Stat label="Seated" value={`${w.guests.length - unseated}/${w.guests.length}`} />
             <Stat label="Hard rule breaks" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
-            <Stat label="🔥 Heater wishes met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
-            <Stat label="🌬️ Kept away from heat" value={`${stats.avoidMet}/${stats.avoidWanted}`} />
+            <Stat label="🔥 Warm-spot wishes met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
+            <Stat label="❄️ Cool-spot wishes met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} seats by coolers` : 'kept away from heat'} />
             <Stat label="Families together" value={`${stats.familiesTogether}/${stats.families}`} />
             <Stat
               label="Solved by"
@@ -155,7 +191,7 @@ export default function App() {
           </>
         ) : (
           <p className="hint">
-            {w.guests.length} guests · {w.tables.length} tables · {w.heaters.length} heaters. Press <b>Solve seating</b> to make a plan.
+            {w.guests.length} guests · {w.tables.length} tables · {w.devices.filter((d) => d.kind === 'heater').length} heaters · {w.devices.filter((d) => d.kind === 'cooler').length} coolers. Press <b>Solve seating</b> to make a plan.
           </p>
         )}
       </section>
@@ -185,7 +221,7 @@ export default function App() {
               Guests
             </button>
             <button className={tab === 'venue' ? 'on' : ''} onClick={() => setTab('venue')}>
-              Venue & heaters
+              Venue & climate
             </button>
             <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
               Late RSVPs
@@ -213,38 +249,26 @@ export default function App() {
           {tab === 'venue' && (
             <VenuePanel
               wedding={w}
+              edit={edit}
               tool={tool}
               setTool={setTool}
-              selectedHeater={selHeater}
+              selectedDevice={selDevice}
               selectedTable={selTable}
+              selectedFeature={selFeature}
+              clearSelection={clearSelection}
               showGlow={showGlow}
               setShowGlow={setShowGlow}
               suggestion={suggestion}
               canSuggest={Boolean(plan)}
-              onSuggest={() => setSuggestion(suggestHeater(toInput(w, 'SOLVE'), plan?.assignment ?? {}))}
+              onSuggest={(kind: DeviceKind) => setSuggestion(suggestDevice(toInput(w, 'SOLVE'), plan?.assignment ?? {}, kind, 160, { width: w.layout.width, height: w.layout.height }))}
               onAcceptSuggestion={() => {
                 if (!suggestion) return;
-                const id = `H${Date.now() % 100000}`;
-                edit((x) => ({ heaters: [...x.heaters, { id, x: suggestion.x, y: suggestion.y, radius: 160 }] }));
+                const id = newId(suggestion.kind === 'heater' ? 'H' : 'C');
+                edit((x) => ({ devices: [...x.devices, { id, kind: suggestion.kind, x: suggestion.x, y: suggestion.y, radius: suggestion.radius }] }));
                 setSuggestion(undefined);
-                notify('info', 'Heater added. Press “Repair plan” to update the plan: the guests it helps are already at the tables it warms.');
+                notify('info', `${suggestion.kind === 'heater' ? 'Heater' : 'Cooler'} added. Press “Repair plan” to update the plan: the guests it helps are already at the tables it reaches.`);
               }}
-              onHeaterRadius={(id, r) => edit((x) => ({ heaters: x.heaters.map((h) => (h.id === id ? { ...h, radius: r } : h)) }))}
-              onRemoveHeater={(id) => {
-                edit((x) => ({ heaters: x.heaters.filter((h) => h.id !== id) }));
-                setSelHeater(undefined);
-              }}
-              onTableChange={(id, patch) => edit((x) => ({ tables: x.tables.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))}
-              onAddTable={() =>
-                edit((x) => {
-                  const n = nextGuestId(x.tables.map((t) => ({ id: t.id }) as Guest));
-                  return { tables: [...x.tables, { id: `T${n}`, name: `Table ${n}`, capacity: 10, zones: [], x: 940, y: 640 }] };
-                })
-              }
-              onRemoveTable={(id) => {
-                edit((x) => ({ tables: x.tables.filter((t) => t.id !== id) }));
-                setSelTable(undefined);
-              }}
+              notify={notify}
             />
           )}
           {tab === 'changes' && <ChangesPanel wedding={w} onAddGuests={addGuests} />}
@@ -262,25 +286,32 @@ export default function App() {
             tool={tab === 'venue' ? tool : 'select'}
             selectedTable={selTable}
             selectedGuest={selGuest}
-            selectedHeater={selHeater}
+            selectedDevice={selDevice}
+            selectedFeature={selFeature}
             suggestion={tab === 'venue' ? suggestion : undefined}
             showGlow={showGlow}
             onSelectTable={(id) => {
               setSelTable(id);
-              if (!id) setSelGuest(undefined);
+              if (id) {
+                setSelDevice(undefined);
+                setSelFeature(undefined);
+              } else setSelGuest(undefined);
             }}
             onSelectGuest={setSelGuest}
-            onSelectHeater={(id) => {
-              setSelHeater(id);
+            onSelectDevice={(id) => {
+              clearSelection();
+              setSelDevice(id);
+              if (id) setTab('venue');
+            }}
+            onSelectFeature={(id) => {
+              clearSelection();
+              setSelFeature(id);
               if (id) setTab('venue');
             }}
             onMoveTable={(id, x, y) => edit((wd) => ({ tables: wd.tables.map((t) => (t.id === id ? { ...t, x, y } : t)) }))}
-            onMoveHeater={(id, x, y) => edit((wd) => ({ heaters: wd.heaters.map((h) => (h.id === id ? { ...h, x, y } : h)) }))}
-            onAddHeater={(x, y) => {
-              const id = `H${Date.now() % 100000}`;
-              edit((wd) => ({ heaters: [...wd.heaters, { id, x, y, radius: 150 }] }));
-              setSelHeater(id);
-            }}
+            onMoveDevice={(id, x, y) => edit((wd) => ({ devices: wd.devices.map((d) => (d.id === id ? { ...d, x, y } : d)) }))}
+            onMoveFeature={(id, patch) => edit((wd) => ({ layout: { ...wd.layout, features: wd.layout.features.map((f) => (f.id === id ? { ...f, ...patch } : f)) } }))}
+            onPlace={place}
           />
         </section>
 

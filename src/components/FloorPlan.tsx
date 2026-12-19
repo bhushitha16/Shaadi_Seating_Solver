@@ -1,47 +1,58 @@
 import { useMemo, useRef, useState } from 'react';
-import { ENTRANCE, RAMP, STAGE, VENUE } from '../../shared/sample';
-import { AVOID_OK, seatUnits, tableWarmth, WARM_THRESHOLD, type Guest, type HeaterSuggestion } from '../../shared/solver';
+import { FEATURES, toMetres, type Feature, type FeatureKind } from '../../shared/layout';
+import { AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
 import type { Wedding } from '../store';
 
-export type Tool = 'select' | 'heater';
+/** What a click on empty floor does. */
+export type Tool = 'select' | 'heater' | 'cooler' | 'table' | FeatureKind;
 
 interface Props {
   wedding: Wedding;
   tool: Tool;
   selectedTable?: string;
   selectedGuest?: string;
-  selectedHeater?: string;
-  suggestion?: HeaterSuggestion | null;
+  selectedDevice?: string;
+  selectedFeature?: string;
+  suggestion?: DeviceSuggestion | null;
   showGlow: boolean;
   onSelectTable: (id?: string) => void;
   onSelectGuest: (id?: string) => void;
-  onSelectHeater: (id?: string) => void;
+  onSelectDevice: (id?: string) => void;
+  onSelectFeature: (id?: string) => void;
   onMoveTable: (id: string, x: number, y: number) => void;
-  onMoveHeater: (id: string, x: number, y: number) => void;
-  onAddHeater: (x: number, y: number) => void;
+  onMoveDevice: (id: string, x: number, y: number) => void;
+  onMoveFeature: (id: string, patch: Partial<Feature>) => void;
+  onPlace: (tool: Exclude<Tool, 'select'>, x: number, y: number) => void;
 }
 
 const TABLE_R = 27;
 const SEAT_R = 39;
 
-export function seatColor(g: Guest, warm: number): string {
+export function seatColor(g: Guest, climate: number): string {
+  const warm = Math.max(0, climate);
   if (g.heater === 'prefer') return warm >= WARM_THRESHOLD ? '#ea580c' : '#2563eb';
-  if (g.heater === 'avoid') return warm < AVOID_OK ? '#059669' : '#9333ea';
+  if (g.heater === 'avoid') return climate <= COOL_THRESHOLD ? '#0891b2' : warm < AVOID_OK ? '#059669' : '#9333ea';
   return '#a8a29e';
 }
 
-/** cool slate → warm amber */
-function tableFill(w: number): string {
-  const c1 = [226, 232, 240];
-  const c2 = [253, 186, 116];
-  const m = c1.map((v, i) => Math.round(v + (c2[i] - v) * w));
-  return `rgb(${m.join(',')})`;
+/** cool blue ← slate → warm amber */
+function tableFill(c: number): string {
+  const mid = [226, 232, 240];
+  const end = c >= 0 ? [253, 186, 116] : [147, 210, 245];
+  const k = Math.abs(c);
+  return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
 }
+
+type Drag =
+  | { kind: 'table' | 'device'; id: string; ox: number; oy: number; moved: boolean }
+  | { kind: 'feature'; id: string; ox: number; oy: number; moved: boolean }
+  | { kind: 'resize'; id: string; fx: number; fy: number; moved: boolean };
 
 export function FloorPlan(p: Props) {
   const { wedding: w, tool } = p;
+  const { width: VW, height: VH } = w.layout;
   const svg = useRef<SVGSVGElement>(null);
-  const [drag, setDrag] = useState<{ kind: 'table' | 'heater'; id: string; ox: number; oy: number; moved: boolean } | null>(null);
+  const [drag, setDrag] = useState<Drag | null>(null);
   const assignment = w.plan?.assignment ?? {};
   const diff = w.plan?.diff;
   const moved = useMemo(() => new Set(diff?.moved ?? []), [diff]);
@@ -58,7 +69,7 @@ export function FloorPlan(p: Props) {
     return m;
   }, [w.guests, w.tables, assignment]);
 
-  const warmth = useMemo(() => new Map(w.tables.map((t) => [t.id, tableWarmth(t, w.heaters)])), [w.tables, w.heaters]);
+  const climate = useMemo(() => new Map(w.tables.map((t) => [t.id, tableClimate(t, w.devices)])), [w.tables, w.devices]);
 
   const selectedGuestTable = p.selectedGuest ? assignment[p.selectedGuest] : undefined;
   const apartLines = useMemo(() => {
@@ -76,10 +87,10 @@ export function FloorPlan(p: Props) {
     pt.x = e.clientX;
     pt.y = e.clientY;
     const r = pt.matrixTransform(el.getScreenCTM()!.inverse());
-    return { x: Math.round(Math.max(10, Math.min(VENUE.width - 10, r.x))), y: Math.round(Math.max(10, Math.min(VENUE.height - 10, r.y))) };
+    return { x: Math.round(Math.max(0, Math.min(VW, r.x))), y: Math.round(Math.max(0, Math.min(VH, r.y))) };
   };
 
-  const startDrag = (e: React.PointerEvent, kind: 'table' | 'heater', id: string, x: number, y: number) => {
+  const startDrag = (e: React.PointerEvent, kind: 'table' | 'device' | 'feature', id: string, x: number, y: number) => {
     e.stopPropagation();
     if (tool !== 'select') return;
     const pt = toSvg(e);
@@ -87,40 +98,56 @@ export function FloorPlan(p: Props) {
     setDrag({ kind, id, ox: pt.x - x, oy: pt.y - y, moved: false });
   };
 
+  const startResize = (e: React.PointerEvent, f: Feature) => {
+    e.stopPropagation();
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+    setDrag({ kind: 'resize', id: f.id, fx: f.x, fy: f.y, moved: false });
+  };
+
   const onMove = (e: React.PointerEvent) => {
     if (!drag) return;
     const pt = toSvg(e);
+    if (!drag.moved) setDrag({ ...drag, moved: true });
+    if (drag.kind === 'resize') {
+      p.onMoveFeature(drag.id, { w: Math.max(10, pt.x - drag.fx), h: Math.max(10, pt.y - drag.fy) });
+      return;
+    }
     const x = pt.x - drag.ox;
     const y = pt.y - drag.oy;
-    if (!drag.moved) setDrag({ ...drag, moved: true });
     if (drag.kind === 'table') p.onMoveTable(drag.id, x, y);
-    else p.onMoveHeater(drag.id, x, y);
+    else if (drag.kind === 'device') p.onMoveDevice(drag.id, x, y);
+    else {
+      const f = w.layout.features.find((ff) => ff.id === drag.id);
+      if (f) p.onMoveFeature(drag.id, { x: Math.max(0, Math.min(VW - f.w, x)), y: Math.max(0, Math.min(VH - f.h, y)) });
+    }
   };
 
   const endDrag = () => {
     if (drag && !drag.moved) {
       if (drag.kind === 'table') p.onSelectTable(drag.id);
-      else p.onSelectHeater(drag.id);
+      else if (drag.kind === 'device') p.onSelectDevice(drag.id);
+      else if (drag.kind === 'feature') p.onSelectFeature(drag.id);
     }
     setDrag(null);
   };
 
   const onBackgroundClick = (e: React.MouseEvent) => {
-    if (tool === 'heater') {
+    if (tool !== 'select') {
       const pt = toSvg(e);
-      p.onAddHeater(pt.x, pt.y);
+      p.onPlace(tool, pt.x, pt.y);
     } else {
       p.onSelectTable(undefined);
       p.onSelectGuest(undefined);
-      p.onSelectHeater(undefined);
+      p.onSelectDevice(undefined);
+      p.onSelectFeature(undefined);
     }
   };
 
   return (
     <svg
       ref={svg}
-      className={`floorplan tool-${tool}`}
-      viewBox={`0 0 ${VENUE.width} ${VENUE.height}`}
+      className={`floorplan ${tool === 'select' ? '' : 'placing'}`}
+      viewBox={`-6 -6 ${VW + 12} ${VH + 12}`}
       onPointerMove={onMove}
       onPointerUp={endDrag}
       onPointerLeave={endDrag}
@@ -128,42 +155,79 @@ export function FloorPlan(p: Props) {
       aria-label="Venue floor plan"
     >
       <defs>
-        <radialGradient id="glow">
+        <radialGradient id="glow-heater">
           <stop offset="0%" stopColor="#f97316" stopOpacity="0.45" />
           <stop offset="60%" stopColor="#fb923c" stopOpacity="0.15" />
           <stop offset="100%" stopColor="#fdba74" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id="glow-cooler">
+          <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.4" />
+          <stop offset="60%" stopColor="#38bdf8" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
+        </radialGradient>
         <pattern id="draught" width="24" height="12" patternUnits="userSpaceOnUse">
           <path d="M0 6 Q6 0 12 6 T24 6" fill="none" stroke="#7dd3fc" strokeWidth="1.5" />
         </pattern>
+        <pattern id="dancefloor" width="20" height="20" patternUnits="userSpaceOnUse">
+          <rect width="10" height="10" fill="#f5d0fe" />
+          <rect x="10" y="10" width="10" height="10" fill="#f5d0fe" />
+        </pattern>
       </defs>
 
-      <rect className="venue-bg" x="0" y="0" width={VENUE.width} height={VENUE.height} onClick={onBackgroundClick} />
+      <rect className="venue-bg" x="0" y="0" width={VW} height={VH} onClick={onBackgroundClick} />
 
-      {/* Venue features */}
+      {/* Draught bands around entrances (show how far the cold reaches) */}
       <g pointerEvents="none">
-        <rect x={STAGE.x} y={STAGE.y} width={STAGE.w} height={STAGE.h} rx="8" className="stage" />
-        <text x={STAGE.x + STAGE.w / 2} y={STAGE.y + 37} className="venue-label" textAnchor="middle">
-          Mandap / Stage 🎵
-        </text>
-        <rect x={ENTRANCE.x - 140} y={560} width={ENTRANCE.w + 280} height={140} fill="url(#draught)" opacity="0.6" />
-        <rect x={ENTRANCE.x} y={ENTRANCE.y} width={ENTRANCE.w} height={20} className="entrance" />
-        <text x={ENTRANCE.x + ENTRANCE.w / 2} y={ENTRANCE.y + 14} className="venue-label small" textAnchor="middle">
-          ❄️ Entrance (draughty)
-        </text>
-        <rect x={RAMP.x} y={RAMP.y} width={16} height={RAMP.h} className="ramp" />
-        <text x={12} y={RAMP.y + RAMP.h / 2} className="venue-label small" textAnchor="middle" transform={`rotate(-90 12 ${RAMP.y + RAMP.h / 2})`} dy="4">
-          ♿ Ramp
-        </text>
+        {w.layout.features
+          .filter((f) => f.kind === 'entrance')
+          .map((f) => {
+            const r = (FEATURES.entrance.reach ?? 0) * 0.8;
+            return <rect key={`d-${f.id}`} x={f.x - r} y={f.y - r} width={f.w + 2 * r} height={f.h + 2 * r} rx={r} fill="url(#draught)" opacity="0.55" />;
+          })}
       </g>
 
-      {/* Heater warmth glow */}
+      {/* Features */}
+      {w.layout.features.map((f) => {
+        const info = FEATURES[f.kind];
+        const sel = p.selectedFeature === f.id;
+        const vertical = f.h > f.w * 1.5;
+        const cx = f.x + f.w / 2;
+        const cy = f.y + f.h / 2;
+        const small = f.w < 60 && f.h < 60;
+        return (
+          <g key={f.id} className={`feature feature-${f.kind} ${sel ? 'selected' : ''}`}>
+            <rect
+              x={f.x}
+              y={f.y}
+              width={f.w}
+              height={f.h}
+              rx={f.kind === 'pillar' ? 4 : 6}
+              onPointerDown={(e) => startDrag(e, 'feature', f.id, f.x, f.y)}
+              onClick={(e) => {
+                if (tool === 'select') return;
+                const pt = toSvg(e);
+                p.onPlace(tool, pt.x, pt.y);
+              }}
+            >
+              <title>{`${f.label || info.label} · ${toMetres(f.w)} × ${toMetres(f.h)} m · drag to move`}</title>
+            </rect>
+            {!small && (
+              <text x={cx} y={cy} dy="5" textAnchor="middle" className="feature-label" transform={vertical ? `rotate(-90 ${cx} ${cy})` : undefined} pointerEvents="none">
+                {info.icon} {f.label || info.label}
+              </text>
+            )}
+            {sel && tool === 'select' && <rect x={f.x + f.w - 7} y={f.y + f.h - 7} width={14} height={14} className="resize-handle" onPointerDown={(e) => startResize(e, f)} />}
+          </g>
+        );
+      })}
+
+      {/* Device glow */}
       {p.showGlow && (
         <g pointerEvents="none">
-          {w.heaters.map((h) => (
-            <circle key={h.id} cx={h.x} cy={h.y} r={h.radius} fill="url(#glow)" />
+          {w.devices.map((d) => (
+            <circle key={d.id} cx={d.x} cy={d.y} r={d.radius} fill={`url(#glow-${d.kind})`} />
           ))}
-          {p.suggestion && <circle cx={p.suggestion.x} cy={p.suggestion.y} r={160} fill="url(#glow)" opacity="0.6" />}
+          {p.suggestion && <circle cx={p.suggestion.x} cy={p.suggestion.y} r={p.suggestion.radius} fill={`url(#glow-${p.suggestion.kind})`} opacity="0.6" />}
         </g>
       )}
 
@@ -180,27 +244,22 @@ export function FloorPlan(p: Props) {
       {/* Tables & seats */}
       {w.tables.map((t) => {
         const guests = byTable.get(t.id) ?? [];
-        const wv = warmth.get(t.id) ?? 0;
+        const cv = climate.get(t.id) ?? 0;
         const load = guests.reduce((s, g) => s + seatUnits(g), 0);
         const selected = p.selectedTable === t.id || selectedGuestTable === t.id;
         const over = load > t.capacity;
         let slot = 0;
         return (
           <g key={t.id} className={`table ${selected ? 'selected' : ''}`} transform={`translate(${t.x},${t.y})`}>
-            <circle
-              r={TABLE_R}
-              fill={tableFill(wv)}
-              className={`table-top ${over ? 'over' : ''}`}
-              onPointerDown={(e) => startDrag(e, 'table', t.id, t.x, t.y)}
-            >
-              <title>{`${t.name} · warmth ${wv.toFixed(2)} · ${load}/${t.capacity} seats${t.zones.length ? ' · ' + t.zones.join(', ') : ''}`}</title>
+            <circle r={TABLE_R} fill={tableFill(cv)} className={`table-top ${over ? 'over' : ''}`} onPointerDown={(e) => startDrag(e, 'table', t.id, t.x, t.y)}>
+              <title>{`${t.name} · climate ${cv.toFixed(2)} · ${load}/${t.capacity} seats${t.zones.length ? ' · ' + t.zones.join(', ') : ''}`}</title>
             </circle>
             <text className="table-num" textAnchor="middle" y="-3" pointerEvents="none">
               {t.id.replace(/^T/, '')}
             </text>
             <text className="table-icons" textAnchor="middle" y="11" pointerEvents="none">
               {t.zones.includes('accessible') ? '♿' : ''}
-              {t.zones.includes('draughty') ? '❄️' : ''}
+              {t.zones.includes('draughty') ? '🌬' : ''}
               {t.zones.includes('near_stage') ? '🎵' : ''}
             </text>
             {Array.from({ length: t.capacity }).map((_, i) => {
@@ -219,7 +278,7 @@ export function FloorPlan(p: Props) {
                   cx={Math.cos(a) * SEAT_R}
                   cy={Math.sin(a) * SEAT_R}
                   r={g.wheelchair ? 8 : 6}
-                  fill={seatColor(g, wv)}
+                  fill={seatColor(g, cv)}
                   className={cls}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -227,7 +286,7 @@ export function FloorPlan(p: Props) {
                     p.onSelectTable(t.id);
                   }}
                 >
-                  <title>{`${g.name}${g.age ? `, ${g.age}` : ''}${g.wheelchair ? ' ♿' : ''} · heater: ${g.heater}`}</title>
+                  <title>{`${g.name}${g.age ? `, ${g.age}` : ''}${g.wheelchair ? ' ♿' : ''} · wants: ${g.heater === 'prefer' ? 'warm' : g.heater === 'avoid' ? 'cool' : 'any'}`}</title>
                 </circle>
               );
             })}
@@ -235,33 +294,31 @@ export function FloorPlan(p: Props) {
         );
       })}
 
-      {/* Heaters */}
-      {w.heaters.map((h) => (
-        <g
-          key={h.id}
-          className={`heater ${p.selectedHeater === h.id ? 'selected' : ''}`}
-          transform={`translate(${h.x},${h.y})`}
-          onPointerDown={(e) => startDrag(e, 'heater', h.id, h.x, h.y)}
-        >
-          <circle r="14" className="heater-base" />
+      {/* Heaters & coolers */}
+      {w.devices.map((d) => (
+        <g key={d.id} className={`device device-${d.kind} ${p.selectedDevice === d.id ? 'selected' : ''}`} transform={`translate(${d.x},${d.y})`} onPointerDown={(e) => startDrag(e, 'device', d.id, d.x, d.y)}>
+          <circle r="14" className="device-base" />
           <text textAnchor="middle" y="6" fontSize="16">
-            🔥
+            {d.kind === 'heater' ? '🔥' : '❄️'}
           </text>
-          <title>Heater · drag to move · radius {h.radius}</title>
+          <title>{`${d.kind === 'heater' ? 'Heater' : 'Cooler'} · reach ${toMetres(d.radius)} m · drag to move`}</title>
         </g>
       ))}
 
       {p.suggestion && (
-        <g className="heater ghost" transform={`translate(${p.suggestion.x},${p.suggestion.y})`} pointerEvents="none">
-          <circle r="16" className="heater-base ghost" />
+        <g className={`device device-${p.suggestion.kind} ghost`} transform={`translate(${p.suggestion.x},${p.suggestion.y})`} pointerEvents="none">
+          <circle r="16" className="device-base ghost" />
           <text textAnchor="middle" y="6" fontSize="16" opacity="0.7">
-            🔥
+            {p.suggestion.kind === 'heater' ? '🔥' : '❄️'}
           </text>
           <text textAnchor="middle" y="34" className="ghost-label">
             +{p.suggestion.gain} wishes
           </text>
         </g>
       )}
+
+      {/* Walls */}
+      <rect x="0" y="0" width={VW} height={VH} className="walls" pointerEvents="none" />
     </svg>
   );
 }

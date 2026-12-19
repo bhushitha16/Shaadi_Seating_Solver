@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
 import { guestsToCsv, parseGuestsCsv } from '../shared/csv';
+import { applyAutoZones, arrangeTables, placeHeaters, PRESETS, shamianaLayout } from '../shared/layout';
 import {
   BESIDE_HEATER,
+  COOL_THRESHOLD,
+  suggestDevice,
+  tableClimate,
   optimize,
   seatUnits,
   solveLocal,
@@ -16,7 +20,7 @@ const sample = makeSampleWedding();
 const baseInput = (): SolveInput => ({
   guests: sample.guests,
   tables: sample.tables,
-  heaters: sample.heaters,
+  devices: sample.devices,
   constraints: sample.constraints,
   mode: 'SOLVE',
 });
@@ -26,11 +30,11 @@ describe('sample wedding', () => {
     const g = sample.guests;
     expect(g).toHaveLength(400);
     expect(sample.tables).toHaveLength(42);
-    expect(sample.heaters).toHaveLength(6);
+    expect(sample.devices).toHaveLength(6);
     expect(g.filter((x) => x.wheelchair)).toHaveLength(6);
     expect(g.filter((x) => (x.age ?? 0) >= 65).length).toBeGreaterThanOrEqual(52);
     const wanted = g.filter((x) => x.heater === 'prefer').length;
-    const warmSeats = sample.tables.filter((t) => tableWarmth(t, sample.heaters) >= 0.5).reduce((s, t) => s + t.capacity, 0);
+    const warmSeats = sample.tables.filter((t) => tableWarmth(t, sample.devices) >= 0.5).reduce((s, t) => s + t.capacity, 0);
     expect(wanted).toBeGreaterThan(warmSeats); // demand for warmth deliberately exceeds supply
     expect(g.filter((x) => x.heater === 'avoid').length).toBeGreaterThanOrEqual(20);
   });
@@ -39,13 +43,13 @@ describe('sample wedding', () => {
 describe('warmth model', () => {
   it('falls off with distance and moving a heater changes it', () => {
     const t = { x: 100, y: 100, zones: [] as never[] };
-    const near = tableWarmth(t, [{ id: 'h', x: 110, y: 100, radius: 100 }]);
-    const far = tableWarmth(t, [{ id: 'h', x: 190, y: 100, radius: 100 }]);
+    const near = tableWarmth(t, [{ id: 'h', kind: 'heater', x: 110, y: 100, radius: 100 }]);
+    const far = tableWarmth(t, [{ id: 'h', kind: 'heater', x: 190, y: 100, radius: 100 }]);
     expect(near).toBeGreaterThan(far);
-    expect(tableWarmth(t, [{ id: 'h', x: 400, y: 100, radius: 100 }])).toBe(0);
+    expect(tableWarmth(t, [{ id: 'h', kind: 'heater', x: 400, y: 100, radius: 100 }])).toBe(0);
   });
   it('draughty tables are colder', () => {
-    const h = [{ id: 'h', x: 110, y: 100, radius: 100 }];
+    const h = [{ id: 'h', kind: 'heater' as const, x: 110, y: 100, radius: 100 }];
     expect(tableWarmth({ x: 100, y: 100, zones: ['draughty'] }, h)).toBeLessThan(tableWarmth({ x: 100, y: 100, zones: [] }, h));
   });
 });
@@ -76,14 +80,14 @@ describe('solve', () => {
   it('gives every 80+ guest who wants a heater a warm table', () => {
     for (const g of sample.guests.filter((x) => (x.age ?? 0) >= 80 && x.heater === 'prefer')) {
       const t = sample.tables.find((x) => x.id === tableOf(g.id))!;
-      expect(tableWarmth(t, sample.heaters)).toBeGreaterThanOrEqual(0.5);
+      expect(tableWarmth(t, sample.devices)).toBeGreaterThanOrEqual(0.5);
     }
   });
 
   it('keeps toddlers off tables right beside a heater', () => {
     for (const g of sample.guests.filter((x) => x.child && (x.age ?? 99) < 5)) {
       const t = sample.tables.find((x) => x.id === tableOf(g.id))!;
-      expect(tableWarmth(t, sample.heaters)).toBeLessThan(BESIDE_HEATER);
+      expect(tableWarmth(t, sample.devices)).toBeLessThan(BESIDE_HEATER);
     }
   });
 
@@ -181,4 +185,70 @@ describe('csv', () => {
     expect(p.guests[0].heater).toBe('prefer');
     expect(p.guests[1].heater).toBe('neutral');
   });
+});
+
+describe('coolers', () => {
+  it('a cooler makes nearby tables cool and cancels a heater', () => {
+    const t = { x: 100, y: 100, zones: [] as never[] };
+    expect(tableClimate(t, [{ id: 'c', kind: 'cooler', x: 110, y: 100, radius: 100 }])).toBeLessThan(COOL_THRESHOLD);
+    const both = tableClimate(t, [
+      { id: 'h', kind: 'heater', x: 110, y: 100, radius: 100 },
+      { id: 'c', kind: 'cooler', x: 110, y: 100, radius: 100 },
+    ]);
+    expect(both).toBe(0);
+  });
+
+  it('guests who want it cool end up by the cooler; guests who want warmth avoid it', () => {
+    const cooler = { id: 'C1', kind: 'cooler' as const, x: 960, y: 530, radius: 170 };
+    const input = { ...baseInput(), devices: [...sample.devices, cooler] };
+    const out = solveLocal(input, [1, 2], 1200);
+    expect(out.hardViolations).toBe(0);
+    expect(out.stats.coolSeats).toBeGreaterThan(0);
+    const coolTables = new Set(sample.tables.filter((t) => tableClimate(t, input.devices) <= COOL_THRESHOLD).map((t) => t.id));
+    const atCool = sample.guests.filter((g) => coolTables.has(out.assignment[g.id]));
+    const coolFans = atCool.filter((g) => g.heater === 'avoid').length;
+    const warmFans = atCool.filter((g) => g.heater === 'prefer').length;
+    expect(coolFans).toBeGreaterThan(warmFans);
+  });
+
+  it('the advisor can suggest a cooler', () => {
+    const out = solveLocal(baseInput(), [1], 800);
+    const s = suggestDevice(baseInput(), out.assignment, 'cooler');
+    // either it finds a helpful spot or reports none; it must never suggest a harmful one
+    if (s) expect(s.gain).toBeGreaterThan(0);
+  });
+});
+
+describe('venue layout', () => {
+  it('derives zones from features and updates them when a feature moves', () => {
+    const layout = shamianaLayout();
+    const tables = applyAutoZones(sample.tables, layout);
+    expect(tables).toBe(sample.tables); // sample zones already match the layout
+    const moved = { ...layout, features: layout.features.map((f) => (f.kind === 'entrance' ? { ...f, x: 0, y: 150, w: 20, h: 100 } : f)) };
+    const re = applyAutoZones(sample.tables, moved);
+    expect(re.find((t) => t.id === 'T1')!.zones).toContain('draughty');
+    expect(re.find((t) => t.id === 'T39')!.zones).not.toContain('draughty');
+  });
+
+  it('keeps hand-edited zones', () => {
+    const layout = shamianaLayout();
+    const tables = sample.tables.map((t) => (t.id === 'T20' ? { ...t, zones: ['accessible' as const], manualZones: true } : t));
+    expect(applyAutoZones(tables, layout).find((t) => t.id === 'T20')!.zones).toEqual(['accessible']);
+  });
+
+  for (const preset of PRESETS) {
+    it(`preset "${preset.name}" fits ${preset.tables} tables that can seat the sample`, () => {
+      const tables = arrangeTables(preset.layout, preset.tables, 10);
+      expect(tables).toHaveLength(preset.tables);
+      expect(tables.some((t) => t.zones.includes('accessible'))).toBe(true);
+      const devices = preset.heaters ? [...placeHeaters(tables, preset.heaters, preset.coolers), ...preset.coolers] : sample.devices;
+      if (preset.heaters) {
+        // every auto-placed heater makes at least two tables warm
+        const warm = tables.filter((t) => tableClimate(t, devices) >= 0.5).length;
+        expect(warm).toBeGreaterThanOrEqual(2 * preset.heaters);
+      }
+      const out = solveLocal({ ...baseInput(), tables, devices }, [1], 600);
+      expect(out.hardViolations).toBe(0);
+    });
+  }
 });
