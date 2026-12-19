@@ -60,7 +60,7 @@ export function VenuePanel(p: Props) {
 
 
       {/* ---------- advisor */}
-      <details className="section" open>
+      <details className="section">
       <summary>💡 Climate advisor</summary>
       <p className="hint">Renting one more? Find the spot that helps the most guests with the current seating.</p>
       <div className="row gap wrap">
@@ -85,7 +85,7 @@ export function VenuePanel(p: Props) {
       </details>
 
       {/* ---------- layout */}
-      <details className="section" open>
+      <details className="section">
       <summary>🏛️ Venue layout</summary>
       <p className="hint">Every building is different. Start from a preset, set the size, then drag things where they really are.</p>
       <div className="row gap">
@@ -124,7 +124,7 @@ export function VenuePanel(p: Props) {
 
       </details>
 
-      <details className="section" open>
+      <details className="section">
       <summary>⭕ Tables</summary>
       <p className="hint">
         {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats for {needSeats} needed (wheelchairs count 1.5)

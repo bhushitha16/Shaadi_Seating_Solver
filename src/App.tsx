@@ -201,7 +201,7 @@ export default function App() {
           <button className="primary" disabled={!!busy} onClick={() => run('SOLVE')}>
             {busy === 'SOLVE' ? 'Solving…' : plan ? '↻ Re-solve from scratch' : '✨ Solve seating'}
           </button>
-          <button className={`primary alt ${stale && canRepair ? 'pulse' : ''}`} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title="Seat new or changed guests while keeping everyone else where they are">
+          <button className={`primary alt ${stale && canRepair ? 'pulse' : ''}`} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title={stale ? "The guest list or venue changed since this plan was made. Repair seats the changes and keeps everyone else in place." : "Seat new or changed guests while keeping everyone else where they are"}>
             {busy === 'REPAIR' ? 'Repairing…' : '🩹 Repair plan'}
           </button>
           <button className="ghost" disabled={!plan} onClick={() => download('seating-plan.csv', planToCsv(w.guests, w.tables, plan!.assignment))}>
@@ -264,13 +264,6 @@ export default function App() {
         )}
       </section>
 
-      {stale && (
-        <div className="banner warn">
-          <span>
-            The guest list or venue changed since this plan was made. <b>Repair plan</b> seats the changes and keeps everyone else in place. <b>Re-solve</b> starts over.
-          </span>
-        </div>
-      )}
       {moved && !stale && (
         <div className="banner diff">
           <span>

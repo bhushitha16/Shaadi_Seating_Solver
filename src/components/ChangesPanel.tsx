@@ -114,7 +114,7 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
       </div>
 
       {/* ---------- add */}
-      <details className="section" open>
+      <details className="section">
         <summary>✨ A family RSVP'd late</summary>
         {!hasGuptas && (
           <button className="demo" onClick={() => onAddGuests(makeLateFamily(nextGuestId([...w.guests, ...(w.cancelled ?? [])])))}>
@@ -157,7 +157,7 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
       </details>
 
       {/* ---------- cancel */}
-      <details className="section" open>
+      <details className="section">
         <summary>✕ Someone cancelled</summary>
         <p className="hint">Find the guest, or click their seat on the plan and use “Cancelled their RSVP”.</p>
         <datalist id="cancel-names">
