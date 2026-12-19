@@ -79,7 +79,7 @@ export function suggestHeater(
   for (let x = step; x < venue.width; x += step) {
     for (let y = step; y < venue.height; y += step) {
       // don't put a heater on top of a table
-      if (tables.some((t) => Math.hypot(t.x - x, t.y - y) < 45)) continue;
+      if (tables.some((t) => Math.hypot(t.x - x, t.y - y) < 62)) continue;
       const trial: Heater[] = [...heaters, { id: 'trial', x, y, radius }];
       let gain = 0;
       const newlyWarm: string[] = [];

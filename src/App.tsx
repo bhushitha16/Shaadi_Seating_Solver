@@ -165,9 +165,10 @@ export default function App() {
           The guest list or venue changed since this plan was made. <b>Repair plan</b> seats the changes and keeps everyone else in place. <b>Re-solve</b> starts over.
         </div>
       )}
-      {moved && !stale && (moved.added.length > 0 || moved.moved.length > 0 || moved.removed.length > 0) && (
+      {moved && !stale && (
         <div className="banner diff">
-          🩹 Repair: <b>{moved.added.length}</b> added · <b>{moved.moved.length}</b> moved · <b>{moved.removed.length}</b> removed · <b>{moved.unchanged}</b> unchanged. Printed place cards for unchanged guests still work.
+          🩹 Repair: <b>{moved.added.length}</b> added · <b>{moved.moved.length}</b> moved · <b>{moved.removed.length}</b> removed · <b>{moved.unchanged}</b> unchanged.{' '}
+          {moved.moved.length === 0 ? 'Nobody had to move.' : 'Printed place cards for unchanged guests still work.'}
         </div>
       )}
       {plan?.diagnostics.map((d, i) => (
@@ -226,7 +227,7 @@ export default function App() {
                 const id = `H${Date.now() % 100000}`;
                 edit((x) => ({ heaters: [...x.heaters, { id, x: suggestion.x, y: suggestion.y, radius: 160 }] }));
                 setSuggestion(undefined);
-                notify('info', 'Heater added. Press “Repair plan” to give those guests their warm seats.');
+                notify('info', 'Heater added. Press “Repair plan” to update the plan: the guests it helps are already at the tables it warms.');
               }}
               onHeaterRadius={(id, r) => edit((x) => ({ heaters: x.heaters.map((h) => (h.id === id ? { ...h, radius: r } : h)) }))}
               onRemoveHeater={(id) => {

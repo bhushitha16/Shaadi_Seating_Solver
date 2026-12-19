@@ -122,6 +122,15 @@ describe('repair after a late RSVP', () => {
     expect(t.zones).toContain('accessible');
   });
 
+  it('never leaves a hard violation, even with a very short search (15 seeds)', () => {
+    const first = optimize(baseInput(), { seed: 1, maxIterations: 20_000, timeBudgetMs: 10_000 });
+    const guests = [...sample.guests, ...makeLateFamily(401)];
+    for (let seed = 1; seed <= 15; seed++) {
+      const r = optimize({ ...baseInput(), guests, previous: first.assignment, mode: 'REPAIR' }, { seed, maxIterations: 500, timeBudgetMs: 10_000 });
+      expect(r.hardViolations).toBe(0);
+    }
+  });
+
   it('handles removed guests', () => {
     const first = solveLocal(baseInput(), [1], 800);
     const fewer = sample.guests.slice(10);

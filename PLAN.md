@@ -6,6 +6,20 @@
 
 ---
 
+## Status (Sat Dec 19)
+
+**Done and tested locally:** solver (18 tests passing), 400-guest sample, React floor plan, heater preferences and warmth, keep-apart, wheelchair seats, explanations, late-RSVP repair with diff, heater advisor, CSV import/export, print view, Amplify Gen 2 backend code (CDK synth succeeds, Step Functions flow simulated locally).
+
+**Not done yet:** deploy to AWS (needs AWS credentials), push to a public GitHub repo, connect Amplify Hosting, record the video, finish `WRITEUP.md`.
+
+**Changes from the plan below:**
+- One `solver-step` Lambda serves all three states (Validate / Optimize / PickBest), and the graph still shows them as separate states. There's no BuildUnits state; units are built inside each run.
+- No DynamoDB / SavePlan. Weddings are saved in the browser (localStorage). The API uses Cognito **guest** access, so judges don't need to sign up.
+- Sample: **42 tables** (not 40), so 6 wheelchairs × 1.5 seats plus a late family still fit. The uncles are **Rakesh Sharma** and **Suresh Mathur**.
+- Without an `amplify_outputs.json`, the app solves in a browser Web Worker with the same code. The badge shows which one ran.
+
+---
+
 ## 1. What the hackathon asks for
 
 | Requirement | Source | How we meet it |

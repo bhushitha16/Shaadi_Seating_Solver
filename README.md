@@ -1,0 +1,105 @@
+# 🔥 Shaadi Seating Solver
+
+**Seat 400 guests at a winter wedding, where everyone wants the table next to the heater.**
+
+Built for WeMakeDevs × AWS Builder Center **Winter Hacks** (Dec 17–20, 2026).
+
+Upload a guest list, place the heaters on the floor plan, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
+
+- gives **warm seats to the guests who asked for them**, oldest and most vulnerable first, and keeps guests who run hot away from the heaters
+- puts **wheelchair users at accessible tables** by the ramp (a wheelchair takes 1.5 seats, because a chair is removed)
+- keeps **the two uncles at separate tables**
+- keeps **families together** and keeps **toddlers off the table right beside a heater**
+- **explains every seat** ("Table 8 · warmth 0.6 · 🔥 wanted a heater, got a warm seat · with their whole family")
+
+When a family **RSVPs at the last minute**, press **Repair plan**. The new family is seated with as few other guests moved as possible, so place cards you've already printed stay valid. The **heater advisor** tells you where one more rented heater would help the most guests.
+
+## Where AWS fits
+
+```
+React app (Amplify Hosting)
+   │  Cognito identity pool (guest access, no sign-up needed)
+   ▼
+AppSync (Amplify Data) ── solvePlan query ──► Lambda start-solve ── StartSyncExecution ──►
+Step Functions Express "SeatingSolver":
+   Validate guest list ─► Can it be seated? ─┬─ no ─► Report problems
+                                             └─ yes ─► Map: Run 6 solvers in parallel (Lambda solver-step)
+                                                        ─► Pick best plan (explanations + diff)
+Execution logs → CloudWatch Logs (every run is visible as a graph in the Step Functions console)
+```
+
+| Service | Role |
+|---|---|
+| **AWS Amplify Gen 2** | Infrastructure as code (`amplify/`), hosting, CI/CD from Git |
+| **AWS Step Functions (Express)** | Orchestrates validate → 6 parallel solver runs → pick best |
+| **AWS Lambda** | `start-solve` (AppSync resolver) and `solver-step` (the solver) |
+| **AWS AppSync** | The `solvePlan` GraphQL query |
+| **Amazon Cognito** | Identity pool guest access for the API |
+| **Amazon CloudWatch** | State machine execution logs |
+
+If the backend isn't deployed, the app runs **the same solver code in a Web Worker** in your browser. The badge in the top right shows which one solved your plan.
+
+## How the solver works
+
+1. **Warmth model:** each heater warms tables within its radius, fading linearly with distance. Warmth from several heaters adds up, and draughty tables lose 0.3. A table at warmth ≥ 0.5 is a "warm seat".
+2. **Units:** families (`party_id`) are seated as one unit. A family bigger than a table is split across neighbouring tables, and so is a family containing a keep-apart pair.
+3. **Greedy start:** the hardest units go first (wheelchair → 80+ → 65+ → size). A unit that can't fit anywhere gets room made for it by moving smaller units elsewhere.
+4. **Simulated annealing:** the search moves or swaps units, minimising `10 000 × hard violations + soft penalties`:
+   - heater-wish penalty = priority × (1 − warmth), with priority 3 for wheelchair users and 80+, 2 for 65+, 1 for others
+   - heater-avoider penalty = warmth
+   - elderly guests in a draught or by the speakers, toddlers beside a heater, split families, friends apart
+5. **Repair mode:** starts from the previous plan and adds a penalty for every guest who moves.
+6. **Step Functions** runs six seeds in parallel and keeps the best: fewest hard violations, then lowest penalty.
+
+## Run it locally
+
+```bash
+npm install
+npm run dev          # http://localhost:5173 (browser solver)
+npm test             # 18 solver tests
+npm run sample       # regenerate sample-data/*.csv
+```
+
+## Deploy to AWS
+
+You need an AWS account with credentials set up locally (`aws configure` or `npx ampx configure profile`). Use region `ap-south-1`.
+
+```bash
+npx ampx sandbox     # deploys a personal backend and writes amplify_outputs.json
+npm run dev          # the app now solves on AWS Step Functions
+```
+
+For the public URL: push this repo to GitHub, then in the AWS Amplify console choose **Create new app → GitHub → this repo/branch**. `amplify.yml` deploys the backend and the frontend together.
+
+## Guest CSV format
+
+| column | example | notes |
+|---|---|---|
+| `name` | Kamla Devi Sharma | required |
+| `party_id` | SHARMA-1 | people with the same id sit together |
+| `side` | bride / groom | |
+| `age` | 82 | |
+| `wheelchair` | yes / no | |
+| `heater` | prefer / neutral / avoid | blank = prefer for 65+, otherwise neutral |
+| `knows` | g012;g013 | ids or names, `;`-separated |
+| `keep_apart_from` | Suresh Mathur | ids or names, `;`-separated |
+
+See [sample-data/guests.csv](sample-data/guests.csv) for all 400 sample guests.
+
+## Project layout
+
+```
+shared/solver/   the solver (types, warmth model, units, annealing, report). Shared by browser, Lambda and tests
+shared/sample.ts deterministic 400-guest sample wedding
+src/             React app (floor plan, panels, AWS/browser solve)
+amplify/         Amplify Gen 2 backend: auth, data, functions, Step Functions state machine
+tests/           vitest suite
+```
+
+## Credits
+
+Built with React, Vite, AWS Amplify Gen 2, AWS CDK and Vitest (all MIT or Apache-2.0). AI coding assistant: Claude Code. All code was written during the hackathon.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

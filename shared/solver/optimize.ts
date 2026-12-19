@@ -28,8 +28,8 @@ class State {
   total(): number {
     const P = this.P;
     let s = 0;
-    for (let u = 0; u < P.nU; u++) s += P.cost[u * P.nT + this.ut[u]];
-    for (const p of P.pairs) s += pairCost(p, this.ut[p.a], this.ut[p.b], P.dist);
+    for (let u = 0; u < P.nU; u++) if (this.ut[u] >= 0) s += P.cost[u * P.nT + this.ut[u]];
+    for (const p of P.pairs) if (this.ut[p.a] >= 0 && this.ut[p.b] >= 0) s += pairCost(p, this.ut[p.a], this.ut[p.b], P.dist);
     for (let t = 0; t < P.nT; t++) s += HARD * over(this.load[t], P.cap[t]);
     return s;
   }
@@ -91,6 +91,71 @@ class State {
     this.ut[u] = b;
     this.load[b] += s;
   }
+
+  clone(): State {
+    const c = new State(this.P);
+    c.ut = this.ut.slice();
+    c.load = this.load.slice();
+    return c;
+  }
+
+  copyFrom(o: State) {
+    this.ut = o.ut.slice();
+    this.load = o.load.slice();
+  }
+
+  /** Does unit u currently break a hard rule (overfull table, wheelchair not accessible, keep-apart)? */
+  unitIsHard(u: number): boolean {
+    const P = this.P;
+    const t = this.ut[u];
+    if (t < 0) return true;
+    if (this.load[t] > P.cap[t] + 1e-9) return true;
+    if (P.units[u].wheelchair && !P.accessible[t]) return true;
+    return P.unitPairs[u].some((p) => p.kind === 'apart' && this.ut[p.a === u ? p.b : p.a] === t);
+  }
+}
+
+/**
+ * Ejection placement: put unit u at the table where it fits best after moving the smallest
+ * other units off that table to wherever they fit. Escapes the local minimum where a family
+ * (e.g. a late RSVP with a wheelchair) can't fit anywhere without first making room.
+ */
+function placeWithEjection(P: Problem, S: State, u: number): void {
+  const size = P.units[u].size;
+  let best: State | null = null;
+  let bestTotal = Infinity;
+  for (let t = 0; t < P.nT; t++) {
+    if (P.units[u].wheelchair && !P.accessible[t]) continue;
+    if (size > P.cap[t]) continue;
+    const trial = S.clone();
+    if (trial.ut[u] >= 0) {
+      trial.load[trial.ut[u]] -= size;
+      trial.ut[u] = -1;
+    }
+    let need = trial.load[t] + size - P.cap[t];
+    if (need > 1e-9) {
+      const here = P.units.filter((v) => v.idx !== u && trial.ut[v.idx] === t).sort((x, y) => x.size - y.size);
+      for (const v of here) {
+        if (need <= 1e-9) break;
+        let bestB = -1;
+        let bestD = Infinity;
+        for (let b = 0; b < P.nT; b++) {
+          if (b === t) continue;
+          const d = trial.moveDelta(v.idx, b);
+          if (d < bestD) (bestD = d), (bestB = b);
+        }
+        if (bestB < 0 || bestD >= HARD) continue; // nowhere legal to put it
+        trial.place(v.idx, bestB);
+        need -= v.size;
+      }
+      if (need > 1e-9) continue;
+    }
+    trial.place(u, t);
+    const total = trial.total();
+    if (total < bestTotal) (bestTotal = total), (best = trial);
+  }
+  // (if u is unplaced, S.total() isn't defined yet, so take the best trial)
+  if (best && (S.ut[u] < 0 || bestTotal < S.total())) S.copyFrom(best);
 }
 
 function greedyStart(P: Problem, S: State, rand: () => number) {
@@ -120,7 +185,8 @@ function greedyStart(P: Problem, S: State, rand: () => number) {
       const d = S.moveDelta(u.idx, t) + rand() * 0.5;
       if (d < bestD) (bestD = d), (bestT = t);
     }
-    S.place(u.idx, bestT);
+    if (bestD >= HARD) placeWithEjection(P, S, u.idx);
+    if (S.ut[u.idx] < 0) S.place(u.idx, bestT);
   }
 }
 
@@ -195,6 +261,11 @@ export function optimize(input: SolveInput, opts: OptimizeOptions = {}): RunResu
 
   // Restore best and recompute exactly (guards against float drift).
   for (let u = 0; u < P.nU; u++) S.place(u, bestUt[u]);
+
+  // Last resort for anything still breaking a hard rule: make room by ejecting smaller units.
+  for (let pass = 0; pass < 3 && S.hardViolations() > 0; pass++) {
+    for (let u = 0; u < P.nU; u++) if (S.unitIsHard(u)) placeWithEjection(P, S, u);
+  }
   const penalty = Math.round(S.total() * 100) / 100;
 
   const assignment: Record<string, string> = {};

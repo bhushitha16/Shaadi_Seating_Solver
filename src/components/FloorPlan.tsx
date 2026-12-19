@@ -152,7 +152,7 @@ export function FloorPlan(p: Props) {
           ❄️ Entrance (draughty)
         </text>
         <rect x={RAMP.x} y={RAMP.y} width={16} height={RAMP.h} className="ramp" />
-        <text x={22} y={RAMP.y - 8} className="venue-label small">
+        <text x={12} y={RAMP.y + RAMP.h / 2} className="venue-label small" textAnchor="middle" transform={`rotate(-90 12 ${RAMP.y + RAMP.h / 2})`} dy="4">
           ♿ Ramp
         </text>
       </g>
