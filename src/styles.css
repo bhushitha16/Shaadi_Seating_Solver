@@ -269,10 +269,10 @@ details.section:not([open]) > summary::after { transform: rotate(-90deg); }
 kbd { font-family: inherit; font-size: 11px; background: #fff; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; color: var(--ink); }
 
 @media (max-width: 1750px) {
-  .tb-group:not(:first-child) .tb-label { display: none; }
+  .tb-group:not(:first-child) .tb-icon + .tb-label { display: none; }
 }
 @media (max-width: 1000px) {
-  .tb-label { display: none; }
+  .tb-icon + .tb-label { display: none; }
   .guide { grid-template-columns: 1fr; }
   .tb-group.zoom { margin-left: 0; }
 }
@@ -300,3 +300,4 @@ kbd { font-family: inherit; font-size: 11px; background: #fff; border: 1px solid
 .struck { text-decoration: line-through; color: var(--muted); }
 button.danger-solid { background: var(--bad); color: #fff; border-color: var(--bad); }
 .device.blocked .device-base { stroke: var(--bad); stroke-width: 3; fill: #fde2e2; }
+.warm-meter .short { color: var(--bad); font-weight: 600; }

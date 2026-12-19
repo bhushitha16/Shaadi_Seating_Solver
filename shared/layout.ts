@@ -36,12 +36,12 @@ export interface FeatureInfo {
 }
 
 export const FEATURES: Record<FeatureKind, FeatureInfo> = {
-  stage: { label: 'Stage / mandap', icon: '🎵', zone: 'near_stage', reach: 120, defaultSize: { w: 240, h: 60 }, help: 'Tables close to it are loud, so elders are kept away. Auto-arrange only puts tables in front of it, with a gap.' },
-  entrance: { label: 'Entrance / open side', icon: '🚪', zone: 'draughty', reach: 180, defaultSize: { w: 200, h: 20 }, help: 'Tables close to it are draughty: colder, and elders are kept away. Auto-arrange keeps a 1.2 m walkway clear.' },
-  ramp: { label: 'Ramp / step-free access', icon: '♿', zone: 'accessible', reach: 150, defaultSize: { w: 16, h: 200 }, help: 'Tables close to it are wheelchair accessible. Auto-arrange keeps a 0.8 m path clear and puts a row of tables beside it.' },
-  dance_floor: { label: 'Dance floor / DJ', icon: '💃', zone: 'near_stage', reach: 110, defaultSize: { w: 200, h: 150 }, help: 'Tables close to it are loud. Auto-arrange keeps it clear.' },
-  buffet: { label: 'Buffet counter', icon: '🍽️', defaultSize: { w: 220, h: 50 }, help: 'Auto-arrange leaves room to queue, and prefers seats whose view of the stage it doesn\'t block.' },
-  pillar: { label: 'Pillar', icon: '▪️', defaultSize: { w: 30, h: 30 }, help: 'Auto-arrange avoids it, and prefers seats whose view of the stage it doesn\'t block.' },
+  stage: { label: 'Stage / mandap', icon: '🎵', zone: 'near_stage', reach: 120, defaultSize: { w: 240, h: 60 }, help: 'Nearby tables are marked loud.' },
+  entrance: { label: 'Entrance / open side', icon: '🚪', zone: 'draughty', reach: 180, defaultSize: { w: 200, h: 20 }, help: 'Nearby tables are marked draughty.' },
+  ramp: { label: 'Ramp / step-free access', icon: '♿', zone: 'accessible', reach: 150, defaultSize: { w: 16, h: 200 }, help: 'Nearby tables are marked accessible.' },
+  dance_floor: { label: 'Dance floor / DJ', icon: '💃', zone: 'near_stage', reach: 110, defaultSize: { w: 200, h: 150 }, help: 'Nearby tables are marked loud.' },
+  buffet: { label: 'Buffet counter', icon: '🍽️', defaultSize: { w: 220, h: 50 }, help: 'Queuing space is kept clear.' },
+  pillar: { label: 'Pillar', icon: '▪️', defaultSize: { w: 30, h: 30 }, help: 'Seats with an obstructed view are filled last.' },
 };
 
 /** Distance from a point to the nearest edge of a feature (0 if inside). */

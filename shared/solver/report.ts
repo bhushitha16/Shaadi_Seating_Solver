@@ -9,19 +9,22 @@ import {
   isToddler,
   seatUnits,
   climateLabel,
-  climateText,
   COOL_THRESHOLD,
   tableClimate,
   tableWarmth,
   WARM_THRESHOLD,
 } from './warmth';
 
+/** Reason prefixes for unmet climate requests (the UI filters on these). */
+export const MISSED_WARM = 'Warm seat requested: not available';
+export const MISSED_COOL = 'Cool seat requested: not available';
+
 export function validate(input: SolveInput): Diagnostic[] {
   const d: Diagnostic[] = [];
   const { guests, tables, devices, constraints } = input;
   const heaters = devices.filter((d) => (d.kind ?? 'heater') === 'heater');
-  if (!tables.length) d.push({ level: 'error', message: 'There are no tables yet. Add tables on the Venue tab.' });
-  if (!guests.length) d.push({ level: 'error', message: 'There are no guests yet. Import a CSV or load the sample wedding.' });
+  if (!tables.length) d.push({ level: 'error', message: 'No tables have been added. Add tables on the Venue tab.' });
+  if (!guests.length) d.push({ level: 'error', message: 'No guests have been added. Import a guest list to continue.' });
 
   const need = guests.reduce((s, g) => s + seatUnits(g), 0);
   const have = tables.reduce((s, t) => s + t.capacity, 0);
@@ -29,16 +32,16 @@ export function validate(input: SolveInput): Diagnostic[] {
     const avg = have / tables.length || 10;
     d.push({
       level: 'error',
-      message: `Need ${need} seats (each wheelchair takes 1.5), but tables only hold ${have}. Add about ${Math.ceil((need - have) / avg)} more table(s).`,
+      message: `${need} seats are required (wheelchair users count as 1.5), but the tables hold ${have}. Add approximately ${Math.ceil((need - have) / avg)} more table(s).`,
     });
   }
 
   const wcNeed = guests.filter((g) => g.wheelchair).length * 1.5;
   const wcHave = tables.filter((t) => t.zones.includes('accessible')).reduce((s, t) => s + t.capacity, 0);
   if (wcNeed > 0 && wcHave === 0) {
-    d.push({ level: 'error', message: 'Some guests use wheelchairs but no table is marked accessible.' });
+    d.push({ level: 'error', message: 'Some guests use wheelchairs, but no table is marked accessible.' });
   } else if (wcNeed > wcHave) {
-    d.push({ level: 'error', message: `Wheelchair users need ${wcNeed} seat-units at accessible tables, only ${wcHave} available.` });
+    d.push({ level: 'error', message: `Wheelchair users require ${wcNeed} seat units at accessible tables; ${wcHave} are available.` });
   }
 
   const byId = new Map(guests.map((g) => [g.id, g]));
@@ -53,14 +56,14 @@ export function validate(input: SolveInput): Diagnostic[] {
   }
 
   if (!heaters.length) {
-    d.push({ level: 'warning', message: 'No heaters placed. Add heaters on the Venue tab so the solver knows which tables are warm.' });
+    d.push({ level: 'warning', message: 'No heaters have been placed. Add heaters on the Venue tab.' });
   } else {
     const warmSeats = tables.filter((t) => tableWarmth(t, devices) >= WARM_THRESHOLD).reduce((s, t) => s + t.capacity, 0);
     const wanted = guests.filter((g) => g.heater === 'prefer').length;
     if (wanted > warmSeats) {
       d.push({
         level: 'info',
-        message: `${wanted} guests want to sit near a heater but there are only ${warmSeats} warm seats. Priority: wheelchair users and the elderly (80+), then senior citizens, then everyone else.`,
+        message: `${wanted} guests requested a warm seat; ${warmSeats} are available. Priority is given to wheelchair users and guests aged 80+, then senior citizens.`,
       });
     }
   }
@@ -148,80 +151,80 @@ export function buildReport(input: SolveInput, best: RunResult, runs?: RunResult
     const t = tById.get(a[g.id]);
     const r: string[] = [];
     if (!t) {
-      reasons[g.id] = ['Not seated yet. Click Solve.'];
+      reasons[g.id] = ['Not yet seated.'];
       continue;
     }
     const cv = clim.get(t.id) ?? 0;
     const wv = Math.max(0, cv);
-    r.push(`${t.name} · ${climateText(cv)} (${climateLabel(cv)})`);
+    r.push(`${t.name} (${climateLabel(cv)}).`);
 
     if (g.heater === 'prefer') {
       heaterWanted++;
       if (wv >= WARM_THRESHOLD) {
         heaterMet++;
-        r.push('🔥 Wanted a warm spot: got a seat near a heater');
+        r.push('Warm seat requested: seated near a heater.');
       } else {
         breakdown.heaterWishMissed++;
         const p = heaterPriority(g);
         r.push(
           p === 1
-            ? '🥶 Wanted a warm spot, but warm seats went first to wheelchair users, the elderly (80+) and senior citizens'
-            : '🥶 Wanted a warm spot, but there weren\'t enough warm seats even for priority guests. Consider adding a heater.',
+            ? `${MISSED_WARM}. Warm seats are allocated first to wheelchair users, guests aged 80+ and senior citizens.`
+            : `${MISSED_WARM}. There are not enough warm seats for priority guests; an additional heater is recommended.`,
         );
       }
     } else if (g.heater === 'avoid') {
       avoidWanted++;
       if (cv <= COOL_THRESHOLD) {
         avoidMet++;
-        r.push('❄️ Wanted a cool spot: right by a cooler');
+        r.push('Cool seat requested: seated near a cooler.');
       } else if (wv < AVOID_OK) {
         avoidMet++;
-        r.push('❄️ Wanted a cool spot: kept away from the heaters');
+        r.push('Cool seat requested: seated away from heaters.');
       } else {
         breakdown.tooWarmForAvoiders++;
-        r.push('Wanted a cool spot, but only warmer seats were left near their family');
+        r.push(`${MISSED_COOL}. Only warmer seats were available near their party.`);
       }
     }
 
     if (g.wheelchair) {
-      r.push(t.zones.includes('accessible') ? '♿ Accessible table with space for the wheelchair' : '⚠️ Needs an accessible table');
+      r.push(t.zones.includes('accessible') ? 'Accessible table with wheelchair space.' : 'Warning: requires an accessible table.');
       if (!t.zones.includes('accessible')) breakdown.wheelchairNotAccessible++;
     }
     if (isElderly(g)) {
       if (t.zones.includes('draughty')) {
         breakdown.elderlyInDraught++;
-        r.push('⚠️ At a draughty table');
+        r.push('Warning: seated at a draughty table.');
       } else if (hasDraught) {
-        r.push('Away from the draughty entrance');
+        r.push('Seated away from the entrance.');
       }
       if (t.zones.includes('near_stage')) breakdown.elderlyByStage++;
     }
     if (isToddler(g)) {
       if (wv >= BESIDE_HEATER) {
         breakdown.toddlerBesideHeater++;
-        r.push('⚠️ Small child right beside a heater');
+        r.push('Warning: young child seated beside a heater.');
       } else if (heaters.length) {
-        r.push('Not right beside a heater (child safety)');
+        r.push('Seated away from heaters (child safety).');
       }
     }
 
     const fam = families.get(g.partyId) ?? [g];
     if (fam.length > 1) {
       const here = fam.filter((m) => a[m.id] === t.id).length;
-      r.push(here === fam.length ? `With their whole family (${fam.length})` : `With ${here} of ${fam.length} from their family; the rest are at a neighbouring table`);
+      r.push(here === fam.length ? `Seated with their full party (${fam.length}).` : `${here} of ${fam.length} from their party at this table; the others are at an adjacent table.`);
     }
 
     for (const pid of apartPartners.get(g.id) ?? []) {
       const p = gById.get(pid)!;
-      r.push(a[pid] === t.id ? `⚠️ Same table as ${p.name}` : `Kept apart from ${p.name} (${tById.get(a[pid])?.name ?? 'elsewhere'})`);
+      r.push(a[pid] === t.id ? `Warning: same table as ${p.name}.` : `Kept apart from ${p.name} (${tById.get(a[pid])?.name ?? 'another table'}).`);
     }
 
     if (movedSet.has(g.id)) {
       const from = tById.get(input.previous![g.id]);
-      r.push(`↪ Moved from ${from?.name ?? 'a removed table'} to make room for changes`);
+      r.push(`Moved from ${from?.name ?? 'a removed table'} to accommodate changes.`);
       breakdown.moved++;
     } else if (diff?.added.includes(g.id)) {
-      r.push('✨ Newly added (late RSVP)');
+      r.push('Late RSVP.');
     }
     reasons[g.id] = r;
   }

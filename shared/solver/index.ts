@@ -1,7 +1,7 @@
 export * from './types';
 export * from './warmth';
 export { optimize, mulberry32 } from './optimize';
-export { buildReport, computeDiff, hasErrors, pickBest, validate } from './report';
+export { buildReport, computeDiff, hasErrors, MISSED_COOL, MISSED_WARM, pickBest, validate } from './report';
 
 import { optimize } from './optimize';
 import { buildReport, hasErrors, pickBest, validate } from './report';

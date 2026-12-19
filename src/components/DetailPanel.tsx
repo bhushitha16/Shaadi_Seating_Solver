@@ -1,4 +1,4 @@
-import { ageRank, climateLabel, climateText, seatUnits, tableClimate, type AgeGroup, type HeaterPref } from '../../shared/solver';
+import { ageRank, MISSED_COOL, MISSED_WARM, climateLabel, seatUnits, tableClimate, type AgeGroup, type HeaterPref } from '../../shared/solver';
 import { AgeSelect, ageTag } from './AgeSelect';
 import type { Wedding } from '../store';
 import { seatColor } from './FloorPlan';
@@ -25,21 +25,21 @@ export function DetailPanel(p: Props) {
   const wv = table ? tableClimate(table, w.devices) : 0;
 
   if (!guest && !table) {
-    const missedWarm = w.plan ? w.guests.filter((g) => g.heater === 'prefer' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('🥶'))) : [];
-    const missedCool = w.plan ? w.guests.filter((g) => g.heater === 'avoid' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('Wanted a cool spot, but'))) : [];
+    const missedWarm = w.plan ? w.guests.filter((g) => g.heater === 'prefer' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith(MISSED_WARM))) : [];
+    const missedCool = w.plan ? w.guests.filter((g) => g.heater === 'avoid' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith(MISSED_COOL))) : [];
     missedWarm.sort((a, b) => ageRank(b) - ageRank(a));
     return (
       <div className="panel detail empty">
-        <h3>Click a seat or table</h3>
-        <p className="hint">See who's sitting where, and why.</p>
+        <h3>Details</h3>
+        <p className="hint">Select a seat or table.</p>
         {w.plan && (
           <div className="compromises">
-            <h4>Compromises in this plan</h4>
-            {!missedWarm.length && !missedCool.length && <p className="hint">None: every climate wish is met. 🎉</p>}
+            <h4>Unmet requests</h4>
+            {!missedWarm.length && !missedCool.length && <p className="hint">All climate requests are met.</p>}
             {missedWarm.length > 0 && (
               <>
                 <p className="hint">
-                  🥶 <b>{missedWarm.length}</b> wanted a warm spot but didn't get one. Try the 💡 climate advisor.
+                  <b>{missedWarm.length}</b> warm-seat requests not met.
                 </p>
                 <ul className="seated">
                   {missedWarm.slice(0, 8).map((g) => (
@@ -52,13 +52,13 @@ export function DetailPanel(p: Props) {
                       </span>
                     </li>
                   ))}
-                  {missedWarm.length > 8 && <li className="muted">…and {missedWarm.length - 8} more (filter the guest list by “Wanted warm, didn't get it”)</li>}
+                  {missedWarm.length > 8 && <li className="muted">{missedWarm.length - 8} more</li>}
                 </ul>
               </>
             )}
             {missedCool.length > 0 && (
               <p className="hint">
-                🥵 <b>{missedCool.length}</b> wanted a cool spot but are seated warm.
+                <b>{missedCool.length}</b> cool-seat requests not met.
               </p>
             )}
           </div>
@@ -95,15 +95,15 @@ export function DetailPanel(p: Props) {
               ))}
             </select>
           </label>
-          <h4>Why here?</h4>
+          <h4>Seating notes</h4>
           <ul className="reasons">
-            {(w.plan?.reasons[guest.id] ?? ['Not seated yet. Press Solve.']).map((r, i) => (
+            {(w.plan?.reasons[guest.id] ?? ['Not yet seated.']).map((r, i) => (
               <li key={i}>{r}</li>
             ))}
           </ul>
           {p.allowRemove && (
             <button className="danger small" onClick={() => p.onRemoveGuest(guest.id)}>
-              ✕ Cancelled their RSVP
+              Record cancellation
             </button>
           )}
         </div>
@@ -118,7 +118,7 @@ export function DetailPanel(p: Props) {
             </span>
           </h3>
           <div className="muted tiny">
-            {climateText(wv)} ({climateLabel(wv)})
+            {climateLabel(wv)}
             {table.zones.length ? ` · ${table.zones.join(', ').replace('_', ' ')}` : ''}
           </div>
           <ul className="seated">
@@ -132,7 +132,7 @@ export function DetailPanel(p: Props) {
                 </span>
               </li>
             ))}
-            {!seated.length && <li className="muted">Nobody seated here.</li>}
+            {!seated.length && <li className="muted">No guests seated.</li>}
           </ul>
         </div>
       )}

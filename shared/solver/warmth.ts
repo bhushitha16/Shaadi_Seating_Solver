@@ -53,13 +53,13 @@ export function seatUnits(g: Guest): number {
 
 /** Age groups, youngest first. */
 export const AGE_GROUPS: { id: AgeGroup; label: string; short: string; icon: string; aliases: string[] }[] = [
-  { id: 'toddler', label: 'Toddler (under 5)', short: 'Toddler', icon: '👶', aliases: ['toddler', 'toddlers', 'baby', 'babies', 'infant', 'under 5'] },
-  { id: 'child', label: 'Child (5–12)', short: 'Child', icon: '🧒', aliases: ['child', 'children', 'kid', 'kids'] },
-  { id: 'teen', label: 'Teenager (13–19)', short: 'Teen', icon: '🧑', aliases: ['teen', 'teens', 'teenager', 'teenagers'] },
+  { id: 'toddler', label: 'Toddler (under 5)', short: 'Toddler', icon: '', aliases: ['toddler', 'toddlers', 'baby', 'babies', 'infant', 'under 5'] },
+  { id: 'child', label: 'Child (5–12)', short: 'Child', icon: '', aliases: ['child', 'children', 'kid', 'kids'] },
+  { id: 'teen', label: 'Teenager (13–19)', short: 'Teen', icon: '', aliases: ['teen', 'teens', 'teenager', 'teenagers'] },
   { id: 'adult', label: 'Adult (20–39)', short: 'Adult', icon: '', aliases: ['adult', 'adults', 'young adult', 'young adults', 'young'] },
   { id: 'middle', label: 'Middle-aged (40–64)', short: 'Middle-aged', icon: '', aliases: ['middle', 'middle-aged', 'middle aged', 'mid aged', 'mid-aged', 'mid aged adult', 'mid aged adults', 'middle-aged adult'] },
-  { id: 'senior', label: 'Senior citizen (65–79)', short: 'Senior', icon: '👴', aliases: ['senior', 'seniors', 'senior citizen', 'senior citizens', '65+'] },
-  { id: 'elderly', label: 'Elderly (80+)', short: '80+', icon: '👵', aliases: ['elderly', 'elder', 'elders', '80+', 'very old'] },
+  { id: 'senior', label: 'Senior citizen (65–79)', short: 'Senior', icon: '', aliases: ['senior', 'seniors', 'senior citizen', 'senior citizens', '65+'] },
+  { id: 'elderly', label: 'Elderly (80+)', short: '80+', icon: '', aliases: ['elderly', 'elder', 'elders', '80+', 'very old'] },
 ];
 const AGE_INDEX = new Map(AGE_GROUPS.map((a, i) => [a.id, i]));
 export const DEFAULT_AGE_GROUP: AgeGroup = 'adult';

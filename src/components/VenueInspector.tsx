@@ -1,5 +1,5 @@
 import { FEATURES, fromMetres, toMetres, type VenueLayout } from '../../shared/layout';
-import { climateLabel, climateText, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type Device, type Table, type Zone } from '../../shared/solver';
+import { climateLabel, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type Device, type Table, type Zone } from '../../shared/solver';
 import type { Wedding } from '../store';
 
 interface Props {
@@ -12,9 +12,9 @@ interface Props {
 }
 
 const ZONES: { z: Zone; label: string }[] = [
-  { z: 'accessible', label: '♿ Accessible' },
-  { z: 'draughty', label: '🌬 Draughty' },
-  { z: 'near_stage', label: '🎵 Loud' },
+  { z: 'accessible', label: 'Accessible' },
+  { z: 'draughty', label: 'Draughty' },
+  { z: 'near_stage', label: 'Loud' },
 ];
 
 /** Right-hand panel on the Venue tab: edit whatever is selected on the plan, or see a venue summary. */
@@ -33,8 +33,8 @@ export function VenueInspector(p: Props) {
     const count = (z: Zone) => w.tables.filter((t) => t.zones.includes(z)).length;
     return (
       <div className="panel detail empty">
-        <h3>Edit the venue</h3>
-        <p className="hint">Click a table, heater, cooler or venue feature on the plan to edit it here. Use the toolbar above the plan to add new ones.</p>
+        <h3>Venue</h3>
+        <p className="hint">Select an item on the plan to edit it.</p>
         <div className="summary-grid">
           <div>
             <b>{w.tables.length}</b>
@@ -46,23 +46,23 @@ export function VenueInspector(p: Props) {
           </div>
           <div>
             <b>{w.tables.filter((_, i) => climates[i] >= WARM_THRESHOLD).length}</b>
-            <span>🔥 warm tables</span>
+            <span>warm tables</span>
           </div>
           <div>
             <b>{w.tables.filter((_, i) => climates[i] <= COOL_THRESHOLD).length}</b>
-            <span>❄️ cool tables</span>
+            <span>cool tables</span>
           </div>
           <div>
             <b>{count('accessible')}</b>
-            <span>♿ accessible</span>
+            <span>accessible</span>
           </div>
           <div>
             <b>{count('draughty')}</b>
-            <span>🌬 draughty</span>
+            <span>draughty</span>
           </div>
           <div>
             <b>{count('near_stage')}</b>
-            <span>🎵 loud</span>
+            <span>loud</span>
           </div>
           <div>
             <b>{w.layout.features.length}</b>
@@ -72,13 +72,13 @@ export function VenueInspector(p: Props) {
         <h4>Shortcuts</h4>
         <ul className="shortcuts">
           <li>
-            <kbd>Esc</kbd> stop placing / deselect
+            <kbd>Esc</kbd> Deselect
           </li>
           <li>
-            <kbd>Del</kbd> remove the selected item
+            <kbd>Del</kbd> Remove selected item
           </li>
           <li>
-            <kbd>G</kbd> grid · <kbd>S</kbd> snap to grid
+            <kbd>G</kbd> Grid · <kbd>S</kbd> Snap
           </li>
         </ul>
       </div>
@@ -91,7 +91,7 @@ export function VenueInspector(p: Props) {
     <div className="panel detail">
       {device && (
         <div className="editor">
-          <h3>{device.kind === 'heater' ? '🔥 Heater' : '❄️ Cooler'}</h3>
+          <h3>{device.kind === 'heater' ? 'Heater' : 'Cooler'}</h3>
           <label className="field">
             Reach: {toMetres(device.radius)} m
             <input type="range" min={60} max={300} step={10} value={device.radius} onChange={(e) => setDevice(device.id, { radius: Number(e.target.value) })} />
@@ -114,7 +114,7 @@ export function VenueInspector(p: Props) {
       {feature && (
         <div className="editor">
           <h3>
-            {FEATURES[feature.kind].icon} {FEATURES[feature.kind].label}
+            {FEATURES[feature.kind].label}
           </h3>
           <p className="hint">{FEATURES[feature.kind].help}</p>
           <label className="field">
@@ -132,7 +132,7 @@ export function VenueInspector(p: Props) {
             </label>
           </div>
           <div className="row gap">
-            <button onClick={() => setLayout((l) => ({ ...l, features: l.features.map((f) => (f.id === feature.id ? { ...f, w: f.h, h: f.w } : f)) }))}>↻ Rotate</button>
+            <button onClick={() => setLayout((l) => ({ ...l, features: l.features.map((f) => (f.id === feature.id ? { ...f, w: f.h, h: f.w } : f)) }))}>Rotate</button>
             <button
               className="danger"
               onClick={() => {
@@ -171,13 +171,13 @@ export function VenueInspector(p: Props) {
           <p className="hint">
             {table.manualZones ? (
               <>
-                Zones set by hand.{' '}
+                Zones set manually.{' '}
                 <button className="linkish" onClick={() => setTable(table.id, { manualZones: false })}>
-                  Go back to automatic
+                  Reset to automatic
                 </button>
               </>
             ) : (
-              'Zones follow the layout automatically (near entrance = draughty, near ramp = accessible, near stage/dance floor = loud).'
+              'Zones are set automatically from the layout.'
             )}
           </p>
           <button
@@ -194,7 +194,7 @@ export function VenueInspector(p: Props) {
 
       {table && w.plan && (
         <p className="hint">
-          {seatedHere.length} guests seated here ({seatedHere.reduce((s, g) => s + seatUnits(g), 0)}/{table.capacity} seats) · {climateText(tableClimate(table, w.devices))} ({climateLabel(tableClimate(table, w.devices))}). Switch to the Guests tab to see who.
+          {seatedHere.length} guests ({seatedHere.reduce((s, g) => s + seatUnits(g), 0)}/{table.capacity} seats) · {climateLabel(tableClimate(table, w.devices))}
         </p>
       )}
     </div>

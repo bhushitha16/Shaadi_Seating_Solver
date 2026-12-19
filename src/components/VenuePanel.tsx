@@ -41,7 +41,7 @@ export function VenuePanel(p: Props) {
     const nH = moved.filter((id) => devices.find((d) => d.id === id)?.kind === 'heater').length;
     const nC = moved.length - nH;
     const parts = [nH && `${nH} heater${nH > 1 ? 's' : ''}`, nC && `${nC} cooler${nC > 1 ? 's' : ''}`].filter(Boolean);
-    p.notify('info', parts.length ? `${done} Moved ${parts.join(' and ')} that ended up in the way.` : done);
+    p.notify('info', parts.length ? `${done} Relocated ${parts.join(' and ')}.` : done);
   };
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
@@ -50,34 +50,34 @@ export function VenuePanel(p: Props) {
     <div className="panel">
       <div className="warm-meter">
         <div>
-          🔥 <b>{nHeaters}</b> heaters → <b>{warmSeats}</b> warm seats · <b>{wantWarm}</b> want one{' '}
-          {wantWarm > warmSeats ? <span className="badge warn">short by {wantWarm - warmSeats}</span> : <span className="badge ok">enough</span>}
+          Heaters <b>{nHeaters}</b> · Warm seats <b>{warmSeats}</b> · Requested <b>{wantWarm}</b>
+          {wantWarm > warmSeats && <span className="short"> ({wantWarm - warmSeats} short)</span>}
         </div>
         <div>
-          ❄️ <b>{nCoolers}</b> coolers → <b>{coolSeats}</b> cool seats · <b>{wantCool}</b> want it cool
+          Coolers <b>{nCoolers}</b> · Cool seats <b>{coolSeats}</b> · Requested <b>{wantCool}</b>
         </div>
       </div>
 
 
       {/* ---------- advisor */}
       <details className="section">
-      <summary>💡 Climate advisor</summary>
-      <p className="hint">Renting one more? Find the spot that helps the most guests with the current seating.</p>
+      <summary>Climate advisor</summary>
+      <p className="hint">Suggests the best position for one additional unit.</p>
       <div className="row gap wrap">
         <button onClick={() => p.onSuggest('heater')} disabled={!p.canSuggest}>
-          💡 Where should a 🔥 heater go?
+          Suggest heater position
         </button>
         <button onClick={() => p.onSuggest('cooler')} disabled={!p.canSuggest}>
-          💡 …a ❄️ cooler?
+          Suggest cooler position
         </button>
       </div>
-      {!p.canSuggest && <p className="hint">Solve the seating first.</p>}
-      {p.suggestion === null && <p className="hint">No spot would help right now.</p>}
+      {!p.canSuggest && <p className="hint">Available once a plan has been generated.</p>}
+      {p.suggestion === null && <p className="hint">No position would improve the current plan.</p>}
       {p.suggestion && (
         <div className="callout">
-          Put the {p.suggestion.kind} at the ghost {p.suggestion.kind === 'heater' ? '🔥' : '❄️'}: <b>{p.suggestion.gain} more guests</b> get the climate they asked for ({p.suggestion.changedTables.length} tables change).
+          The suggested position is shown on the plan. It meets <b>{p.suggestion.gain}</b> more climate requests ({p.suggestion.changedTables.length} tables affected).
           <div className="row gap">
-            <button onClick={p.onAcceptSuggestion}>Add this {p.suggestion.kind}</button>
+            <button onClick={p.onAcceptSuggestion}>Add {p.suggestion.kind}</button>
           </div>
         </div>
       )}
@@ -86,8 +86,7 @@ export function VenuePanel(p: Props) {
 
       {/* ---------- layout */}
       <details className="section">
-      <summary>🏛️ Venue layout</summary>
-      <p className="hint">Every building is different. Start from a preset, set the size, then drag things where they really are.</p>
+      <summary>Venue layout</summary>
       <div className="row gap">
         <select className="grow" value={preset} onChange={(e) => setPreset(e.target.value)} aria-label="Venue preset">
           {PRESETS.map((pr) => (
@@ -99,15 +98,15 @@ export function VenuePanel(p: Props) {
         <button
           onClick={() => {
             const pr = PRESETS.find((x) => x.id === preset)!;
-            if (!confirm(`Switch to "${pr.name}"? This replaces the tables, heaters/coolers and venue features. Your guest list is kept.`)) return;
+            if (!confirm(`Apply "${pr.name}"? Tables, heaters, coolers and venue features will be replaced. The guest list is kept.`)) return;
             const tables = pr.id === 'shamiana' ? makeTables() : arrangeTables(pr.layout, pr.tables, 10);
             const devices = pr.id === 'shamiana' ? makeDevices() : [...placeHeaters(tables, pr.heaters, pr.coolers), ...pr.coolers];
             edit(() => ({ layout: structuredClone(pr.layout), devices: structuredClone(devices), tables }));
             p.clearSelection();
-            p.notify('info', `${pr.name}: ${pr.description}`);
+            p.notify('info', `${pr.name} applied.`);
           }}
         >
-          Use
+          Apply
         </button>
       </div>
 
@@ -125,9 +124,9 @@ export function VenuePanel(p: Props) {
       </details>
 
       <details className="section">
-      <summary>⭕ Tables</summary>
+      <summary>Tables</summary>
       <p className="hint">
-        {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats for {needSeats} needed (wheelchairs count 1.5)
+        {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats · {needSeats} required
       </p>
       <div className="row gap">
         <label className="field">
@@ -145,22 +144,21 @@ export function VenuePanel(p: Props) {
             p.clearSelection();
             if (tables.length < count) {
               edit(() => ({ tables, devices: relocateDevices(w.devices, tables, w.layout).devices }));
-              p.notify('warn', `Only ${tables.length} tables fit in this venue. Make it bigger or use fewer, larger tables.`);
-            } else setTablesMovingDevices(tables, `Arranged ${tables.length} tables.`);
+              p.notify('warn', `Only ${tables.length} tables fit in this venue. Increase the venue size or use fewer, larger tables.`);
+            } else setTablesMovingDevices(tables, `${tables.length} tables arranged.`);
           }}
         >
           Auto-arrange
         </button>
       </div>
-      <p className="hint">Auto-arrange puts tables in front of the stage, keeps walkways by the ramp, entrance, dance floor and buffet clear, and moves any heater or cooler that ends up in the way. Fine-tune by dragging.</p>
       <button
         className="ghost"
         onClick={() => {
           const g = p.gridSize * UNITS_PER_METRE;
-          setTablesMovingDevices(snapTablesToGrid(w.tables, g, w.layout), `Tables snapped onto the ${p.gridSize} m grid.`);
+          setTablesMovingDevices(snapTablesToGrid(w.tables, g, w.layout), `Tables aligned to the ${p.gridSize} m grid.`);
         }}
       >
-        ▦ Tidy tables onto the {p.gridSize} m grid
+        Align tables to {p.gridSize} m grid
       </button>
 
       <div className="row gap wrap">
@@ -168,10 +166,10 @@ export function VenuePanel(p: Props) {
           className="ghost"
           onClick={() => download('venue-layout.json', JSON.stringify({ layout: w.layout, tables: w.tables, devices: w.devices }, null, 2), 'application/json')}
         >
-          ⬇ Export layout
+          Export layout
         </button>
         <button className="ghost" onClick={() => fileRef.current?.click()}>
-          ⬆ Import layout
+          Import layout
         </button>
         <input
           ref={fileRef}
@@ -188,7 +186,7 @@ export function VenuePanel(p: Props) {
               p.clearSelection();
               p.notify('info', 'Layout imported.');
             } catch (err) {
-              p.notify('error', `Couldn't read that layout file (${err instanceof Error ? err.message : err}).`);
+              p.notify('error', `The layout file could not be read (${err instanceof Error ? err.message : err}).`);
             }
             e.target.value = '';
           }}

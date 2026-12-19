@@ -68,15 +68,15 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
       {/* ---------- pending changes */}
       <div className={`pending ${pending ? 'has' : ''}`}>
         <div className="row gap" style={{ justifyContent: 'space-between' }}>
-          <strong>{!w.plan ? 'No plan yet' : pending ? `${pending} change${pending === 1 ? '' : 's'} since the last plan` : 'Plan is up to date ✓'}</strong>
+          <strong>{!w.plan ? 'No plan yet' : pending ? `${pending} change${pending === 1 ? '' : 's'} since the last plan` : 'Plan is up to date'}</strong>
           <button className="primary alt small" disabled={!w.plan || !pending || busy} onClick={onRepair}>
-            🩹 Repair plan
+            Repair plan
           </button>
         </div>
-        {!w.plan && <p className="hint">Solve the seating first (top right). Then late RSVPs and cancellations can be repaired here without reshuffling everyone.</p>}
+        {!w.plan && <p className="hint">Generate a seating plan first.</p>}
         {newSinceSolve.length > 0 && (
           <>
-            <h4>✨ New RSVPs ({newSinceSolve.length})</h4>
+            <h4>New RSVPs ({newSinceSolve.length})</h4>
             <ul className="change-list">
               {newSinceSolve.map((g) => (
                 <li key={g.id}>
@@ -97,32 +97,31 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
         )}
         {cancelledSinceSolve.length > 0 && (
           <>
-            <h4>✕ Cancelled ({cancelledSinceSolve.length})</h4>
+            <h4>Cancellations ({cancelledSinceSolve.length})</h4>
             <ul className="change-list">
               {cancelledSinceSolve.map((g) => (
                 <li key={g.id}>
                   <span className="struck">{g.name}</span>
                   <button className="linkish" onClick={() => onRestoreGuest(g.id)}>
-                    undo
+                    Undo
                   </button>
                 </li>
               ))}
             </ul>
           </>
         )}
-        {w.plan && pending > 0 && <p className="hint">Repair seats these changes and keeps everyone else where they are, so printed place cards stay valid.</p>}
       </div>
 
       {/* ---------- add */}
       <details className="section">
-        <summary>✨ A family RSVP'd late</summary>
+        <summary>Add late RSVP</summary>
         {!hasGuptas && (
           <button className="demo" onClick={() => onAddGuests(makeLateFamily(nextGuestId([...w.guests, ...(w.cancelled ?? [])])))}>
-            Demo: the Gupta family (6 people, one wheelchair)
+            Load example: Gupta family (6 guests)
           </button>
         )}
         <div className="row gap">
-          <input className="grow" placeholder="Family name (e.g. Gupta)" value={family} onChange={(e) => setFamily(e.target.value)} />
+          <input className="grow" placeholder="Party name" value={family} onChange={(e) => setFamily(e.target.value)} />
           <select value={side} onChange={(e) => setSide(e.target.value as Side)} aria-label="Side">
             <option value="bride">Bride's side</option>
             <option value="groom">Groom's side</option>
@@ -140,15 +139,15 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
               <input type="checkbox" checked={r.wheelchair} onChange={(e) => set(i, { wheelchair: e.target.checked })} />♿
             </label>
             <select value={r.heater} onChange={(e) => set(i, { heater: e.target.value as HeaterPref })} aria-label="Climate preference">
-              <option value="prefer">🔥 Warm</option>
-              <option value="neutral">· Any</option>
-              <option value="avoid">❄️ Cool</option>
+              <option value="prefer">Warm</option>
+              <option value="neutral">Any</option>
+              <option value="avoid">Cool</option>
             </select>
           </div>
         ))}
         <div className="row gap">
           <button className="ghost" onClick={() => setRows((rs) => [...rs, blank()])}>
-            + Person
+            Add row
           </button>
           <button disabled={!valid.length} onClick={add}>
             Add {valid.length || ''} guest{valid.length === 1 ? '' : 's'}
@@ -158,8 +157,7 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
 
       {/* ---------- cancel */}
       <details className="section">
-        <summary>✕ Someone cancelled</summary>
-        <p className="hint">Find the guest, or click their seat on the plan and use “Cancelled their RSVP”.</p>
+        <summary>Record cancellation</summary>
         <datalist id="cancel-names">
           {w.guests.map((g) => (
             <option key={g.id} value={g.name} />
@@ -175,18 +173,18 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
               setCancelName('');
             }}
           >
-            Cancel RSVP
+            Mark cancelled
           </button>
         </div>
         {olderCancelled.length > 0 && (
           <>
-            <h4>Cancelled earlier</h4>
+            <h4>Previously cancelled</h4>
             <ul className="change-list">
               {olderCancelled.map((g) => (
                 <li key={g.id}>
                   <span className="struck">{g.name}</span>
                   <button className="linkish" onClick={() => onRestoreGuest(g.id)}>
-                    restore
+                    Restore
                   </button>
                 </li>
               ))}

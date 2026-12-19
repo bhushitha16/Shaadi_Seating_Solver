@@ -27,30 +27,30 @@ export function CanvasToolbar(p: Props) {
   const isFeature = (t: Tool): t is FeatureKind => t in FEATURES;
   const btn = (t: Tool, icon: string, label: string, key?: string) => (
     <button className={`tb ${p.tool === t ? 'on' : ''}`} onClick={() => p.setTool(p.tool === t && t !== 'select' ? 'select' : t)} title={`${label}${key ? ` (${key})` : ''}`} aria-pressed={p.tool === t}>
-      <span className="tb-icon">{icon}</span>
+      {icon && <span className="tb-icon">{icon}</span>}
       <span className="tb-label">{label}</span>
     </button>
   );
 
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Floor plan tools">
-      {!p.editing && <span className="tb-note">🔒 Layout locked. Edit it on the Venue tab.</span>}
+      {!p.editing && <span className="tb-note">Layout is locked. Edit it on the Venue tab.</span>}
       {p.editing && (
       <div className="tb-group">
-        {btn('select', '✋', 'Select', 'Esc')}
-        {btn('heater', '🔥', 'Heater')}
-        {btn('cooler', '❄️', 'Cooler')}
-        {btn('table', '⭕', 'Table')}
+        {btn('select', '', 'Select', 'Esc')}
+        {btn('heater', '', 'Heater')}
+        {btn('cooler', '', 'Cooler')}
+        {btn('table', '', 'Table')}
         <select
           className={`tb-select ${isFeature(p.tool) ? 'on' : ''}`}
           value={isFeature(p.tool) ? p.tool : ''}
           onChange={(e) => p.setTool((e.target.value || 'select') as Tool)}
           aria-label="Add a venue feature"
         >
-          <option value="">＋ Feature…</option>
+          <option value="">Add feature</option>
           {FEATURE_ORDER.map((k) => (
             <option key={k} value={k}>
-              {FEATURES[k].icon} {FEATURES[k].label}
+              {FEATURES[k].label}
             </option>
           ))}
         </select>
@@ -63,8 +63,8 @@ export function CanvasToolbar(p: Props) {
           <span className="tb-icon">▦</span>
           <span className="tb-label">Grid</span>
         </button>
-        <button className={`tb ${p.grid.snap ? 'on' : ''}`} onClick={() => p.setGrid({ ...p.grid, snap: !p.grid.snap })} title="Snap to grid while placing and dragging (S)" aria-pressed={p.grid.snap}>
-          <span className="tb-icon">🧲</span>
+        <button className={`tb ${p.grid.snap ? 'on' : ''}`} onClick={() => p.setGrid({ ...p.grid, snap: !p.grid.snap })} title="Snap to grid (S)" aria-pressed={p.grid.snap}>
+          <span className="tb-icon">⌖</span>
           <span className="tb-label">Snap</span>
         </button>
         <select className="tb-select small" value={p.grid.size} onChange={(e) => p.setGrid({ ...p.grid, size: Number(e.target.value) })} aria-label="Grid size">
@@ -76,9 +76,9 @@ export function CanvasToolbar(p: Props) {
       )}
 
       <div className="tb-group">
-        <button className={`tb ${p.showGlow ? 'on' : ''}`} onClick={() => p.setShowGlow(!p.showGlow)} title="Show how far heaters and coolers reach" aria-pressed={p.showGlow}>
+        <button className={`tb ${p.showGlow ? 'on' : ''}`} onClick={() => p.setShowGlow(!p.showGlow)} title="Show heater and cooler range" aria-pressed={p.showGlow}>
           <span className="tb-icon">◎</span>
-          <span className="tb-label">Reach</span>
+          <span className="tb-label">Range</span>
         </button>
       </div>
 
@@ -101,31 +101,31 @@ export function Legend() {
   return (
     <div className="legend-bar" aria-label="Legend">
       <span>
-        <i className="dot" style={{ background: '#ea580c' }} /> wanted warm · got it
+        <i className="dot" style={{ background: '#ea580c' }} /> Warm request met
       </span>
       <span>
-        <i className="dot" style={{ background: '#2563eb' }} /> wanted warm · cooler seat
+        <i className="dot" style={{ background: '#2563eb' }} /> Warm request not met
       </span>
       <span>
-        <i className="dot" style={{ background: '#0891b2' }} /> wanted cool · by a cooler
+        <i className="dot" style={{ background: '#0891b2' }} /> Cool request, near cooler
       </span>
       <span>
-        <i className="dot" style={{ background: '#059669' }} /> wanted cool · away from heat
+        <i className="dot" style={{ background: '#059669' }} /> Cool request, away from heaters
       </span>
       <span>
-        <i className="dot" style={{ background: '#9333ea' }} /> wanted cool · warmer seat
+        <i className="dot" style={{ background: '#9333ea' }} /> Cool request not met
       </span>
       <span>
-        <i className="dot" style={{ background: '#a8a29e' }} /> no preference
+        <i className="dot" style={{ background: '#a8a29e' }} /> No preference
       </span>
       <span>
-        <i className="dot big" style={{ background: '#a8a29e' }} /> wheelchair
+        <i className="dot big" style={{ background: '#a8a29e' }} /> Wheelchair user
       </span>
       <span>
-        <i className="dot ring-moved" /> moved by repair
+        <i className="dot ring-moved" /> Moved by repair
       </span>
       <span>
-        <i className="dot ring-added" /> new RSVP
+        <i className="dot ring-added" /> Late RSVP
       </span>
     </div>
   );
@@ -135,15 +135,14 @@ export function ZoneLegend() {
   return (
     <div className="legend-bar" aria-label="Legend">
       <span>
-        <i className="dot" style={{ background: 'rgb(253,186,116)' }} /> warm table
+        <i className="dot" style={{ background: 'rgb(253,186,116)' }} /> Warm table
       </span>
       <span>
-        <i className="dot" style={{ background: 'rgb(147,210,245)' }} /> cool table
+        <i className="dot" style={{ background: 'rgb(147,210,245)' }} /> Cool table
       </span>
-      <span>♿ accessible (near ramp)</span>
-      <span>🌬 draughty (near entrance)</span>
-      <span>🎵 loud (near stage / dance floor)</span>
-      <span>Drag to move · corner handle resizes features</span>
+      <span>♿ Accessible</span>
+      <span>🌬 Draughty</span>
+      <span>🎵 Loud</span>
     </div>
   );
 }

@@ -335,7 +335,7 @@ export function FloorPlan(p: Props) {
                     p.onSelectTable(t.id);
                   }}
                 >
-                  <title>{`${g.name}${ageTag(g)}${g.wheelchair ? ' ♿' : ''} · wants: ${g.heater === 'prefer' ? 'warm' : g.heater === 'avoid' ? 'cool' : 'any'}`}</title>
+                  <title>{`${g.name}${ageTag(g)}${g.wheelchair ? ' ♿' : ''} · Preference: ${g.heater === 'prefer' ? 'warm' : g.heater === 'avoid' ? 'cool' : 'none'}`}</title>
                 </circle>
               );
             })}

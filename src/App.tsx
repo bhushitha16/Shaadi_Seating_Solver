@@ -72,8 +72,8 @@ export default function App() {
       const snapshotVersion = w.version;
       const { output, fallbackReason } = await solve(toInput(w, mode), useCloud);
       setWedding((cur) => ({ ...cur, plan: output, planVersion: snapshotVersion }));
-      if (fallbackReason) notify('warn', `AWS solve failed (${fallbackReason}). Solved in the browser instead.`);
-      else if (output.diagnostics.some((d) => d.level === 'error')) notify('error', 'Could not make a plan. See the problems listed above the floor plan.');
+      if (fallbackReason) notify('warn', `AWS solve failed (${fallbackReason}). The plan was generated in the browser.`);
+      else if (output.diagnostics.some((d) => d.level === 'error')) notify('error', 'A plan could not be generated. See the issues listed above the floor plan.');
       else if (mode === 'REPAIR' && output.diff)
         notify('info', `Repaired: ${output.diff.added.length} added, ${output.diff.moved.length} moved, ${output.diff.removed.length} removed, ${output.diff.unchanged} unchanged.`);
     } catch (err) {
@@ -92,7 +92,7 @@ export default function App() {
     if (!g) return;
     edit((x) => ({ guests: x.guests.filter((y) => y.id !== id), cancelled: [...(x.cancelled ?? []).filter((y) => y.id !== id), g] }));
     setSelGuest(undefined);
-    notify('info', `${g.name} cancelled. Press “Repair plan” to free their seat without moving anyone else.`);
+    notify('info', `${g.name} marked as cancelled. Use Repair plan to update the seating.`);
   };
   const restoreGuest = (id: string) => {
     const g = (w.cancelled ?? []).find((x) => x.id === id);
@@ -103,7 +103,7 @@ export default function App() {
   const removeAdded = (id: string) => edit((x) => ({ guests: x.guests.filter((g) => g.id !== id) }));
   const addGuests = (gs: Guest[]) => {
     edit((x) => ({ guests: [...x.guests, ...gs] }));
-    notify('info', `Added ${gs.length} guest${gs.length === 1 ? '' : 's'}. Press “Repair plan” to seat them without reshuffling everyone.`);
+    notify('info', `${gs.length} guest${gs.length === 1 ? '' : 's'} added. Use Repair plan to update the seating.`);
   };
 
   const clearSelection = () => {
@@ -199,16 +199,16 @@ export default function App() {
 
         <div className="actions">
           <button className="primary" disabled={!!busy} onClick={() => run('SOLVE')}>
-            {busy === 'SOLVE' ? 'Solving…' : plan ? '↻ Re-solve from scratch' : '✨ Solve seating'}
+            {busy === 'SOLVE' ? 'Solving…' : plan ? 'Re-solve' : 'Solve seating'}
           </button>
-          <button className={`primary alt ${stale && canRepair ? 'pulse' : ''}`} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title={stale ? "The guest list or venue changed since this plan was made. Repair seats the changes and keeps everyone else in place." : "Seat new or changed guests while keeping everyone else where they are"}>
-            {busy === 'REPAIR' ? 'Repairing…' : '🩹 Repair plan'}
+          <button className={`primary alt ${stale && canRepair ? 'pulse' : ''}`} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title={stale ? 'The guest list or venue has changed since this plan was generated' : 'Seat changes without moving other guests'}>
+            {busy === 'REPAIR' ? 'Repairing…' : 'Repair plan'}
           </button>
           <button className="ghost" disabled={!plan} onClick={() => download('seating-plan.csv', planToCsv(w.guests, w.tables, plan!.assignment))}>
-            ⬇ Plan CSV
+            Export CSV
           </button>
           <button className="ghost" onClick={() => window.print()} disabled={!plan}>
-            🖨 Print
+            Print
           </button>
           <details className="menu">
             <summary>⋯</summary>
@@ -221,14 +221,14 @@ export default function App() {
                   setSuggestion(undefined);
                 }}
               >
-                Load sample wedding (400 guests)
+                Load sample data (400 guests)
               </button>
               <button
                 onClick={() => {
-                  if (confirm('Start a new wedding? This clears the current guest list and plan from this browser.')) setWedding(emptyWedding());
+                  if (confirm('Start a new wedding? The current guest list and plan will be removed from this browser.')) setWedding(emptyWedding());
                 }}
               >
-                Start empty
+                New wedding
               </button>
               {cloudEnabled && (
                 <label className="check">
@@ -237,8 +237,8 @@ export default function App() {
               )}
             </div>
           </details>
-          <span className={`mode ${useCloud && cloudEnabled ? 'aws' : 'local'}`} title={useCloud && cloudEnabled ? 'Solving runs on AWS Step Functions + Lambda' : 'AWS backend not connected: solving in your browser'}>
-            {useCloud && cloudEnabled ? '☁️ AWS Step Functions' : '💻 Browser solver'}
+          <span className={`mode ${useCloud && cloudEnabled ? 'aws' : 'local'}`} title={useCloud && cloudEnabled ? 'Plans are generated on AWS Step Functions and Lambda' : 'AWS backend not connected; plans are generated in the browser'}>
+            {useCloud && cloudEnabled ? 'AWS Step Functions' : 'Browser solver'}
           </span>
         </div>
       </header>
@@ -247,19 +247,19 @@ export default function App() {
         {stats && !errors.length ? (
           <>
             <Stat label="Seated" value={`${w.guests.length - unseated}/${w.guests.length}`} />
-            <Stat label="Hard rule breaks" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
-            <Stat label="🔥 Warm-spot wishes met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
-            <Stat label="❄️ Cool-spot wishes met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} seats by coolers` : 'kept away from heat'} />
-            <Stat label="Families together" value={`${stats.familiesTogether}/${stats.families}`} />
+            <Stat label="Rule violations" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
+            <Stat label="Warm-seat requests met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
+            <Stat label="Cool-seat requests met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} cool seats` : 'away from heaters'} />
+            <Stat label="Parties seated together" value={`${stats.familiesTogether}/${stats.families}`} />
             <Stat
-              label="Solved by"
+              label="Solver"
               value={plan!.solvedBy === 'aws-step-functions' ? 'AWS Step Functions' : 'Browser'}
-              sub={`${plan!.runs?.length ?? 1} parallel runs${plan!.elapsedMs ? ` · ${(plan!.elapsedMs / 1000).toFixed(1)}s` : ''}`}
+              sub={`${plan!.runs?.length ?? 1} runs${plan!.elapsedMs ? ` · ${(plan!.elapsedMs / 1000).toFixed(1)}s` : ''}`}
             />
           </>
         ) : (
           <p className="hint">
-            {w.guests.length} guests · {w.tables.length} tables · {w.devices.filter((d) => d.kind === 'heater').length} heaters · {w.devices.filter((d) => d.kind === 'cooler').length} coolers. Press <b>Solve seating</b> to make a plan.
+            {w.guests.length} guests · {w.tables.length} tables · {w.devices.filter((d) => d.kind === 'heater').length} heaters · {w.devices.filter((d) => d.kind === 'cooler').length} coolers
           </p>
         )}
       </section>
@@ -267,8 +267,8 @@ export default function App() {
       {moved && !stale && (
         <div className="banner diff">
           <span>
-            🩹 Repair: <b>{moved.added.length}</b> added · <b>{moved.moved.length}</b> moved · <b>{moved.removed.length}</b> removed · <b>{moved.unchanged}</b> unchanged.{' '}
-            {moved.moved.length === 0 ? 'Nobody had to move.' : 'Printed place cards for unchanged guests still work.'}
+            Repair complete: <b>{moved.added.length}</b> added, <b>{moved.moved.length}</b> moved, <b>{moved.removed.length}</b> removed, <b>{moved.unchanged}</b> unchanged.
+            
           </span>
         </div>
       )}
@@ -277,7 +277,7 @@ export default function App() {
         .map((d, i) => (
           <div key={i} className={`banner ${d.level}`}>
             <span>
-              {d.level === 'error' ? '⛔ ' : d.level === 'warning' ? '⚠️ ' : 'ℹ️ '}
+              
               {d.message}
             </span>
             {d.level !== 'error' && (
@@ -294,21 +294,21 @@ export default function App() {
             <b>1</b>
             <div>
               <strong>Guests</strong>
-              <span>{w.guests.length ? `${w.guests.length} guests loaded ✓` : 'Import your CSV, or load the sample from ⋯'}</span>
+              <span>{w.guests.length ? `${w.guests.length} guests` : 'Import a guest list'}</span>
             </div>
           </div>
           <div className={`step ${w.tables.length ? 'done' : ''}`} onClick={() => setTab('venue')}>
             <b>2</b>
             <div>
-              <strong>Venue & climate</strong>
-              <span>Draw your hall, then add heaters 🔥 and coolers ❄️</span>
+              <strong>Venue</strong>
+              <span>Layout, heaters and coolers</span>
             </div>
           </div>
           <div className="step go" onClick={() => run('SOLVE')}>
             <b>3</b>
             <div>
               <strong>Solve</strong>
-              <span>Everyone gets a seat, with a reason why</span>
+              <span>Generate the seating plan</span>
             </div>
           </div>
         </div>
@@ -318,13 +318,13 @@ export default function App() {
         <aside className="sidebar">
           <nav className="tabs">
             <button className={tab === 'guests' ? 'on' : ''} onClick={() => setTab('guests')}>
-              👥 Guests <span className="count">{w.guests.length}</span>
+              Guests <span className="count">{w.guests.length}</span>
             </button>
             <button className={tab === 'venue' ? 'on' : ''} onClick={() => setTab('venue')}>
-              🏛️ Venue <span className="count">{w.tables.length}</span>
+              Venue <span className="count">{w.tables.length}</span>
             </button>
             <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
-              ✉️ Late RSVPs
+              Late RSVPs
             </button>
           </nav>
           {tab === 'guests' && (
@@ -337,10 +337,10 @@ export default function App() {
               }}
               onSetHeater={setHeaterPref}
               onImport={(guests, keepApart, warnings) => {
-                if (!guests.length) return notify('error', warnings[0] ?? 'No guests found in that file.');
+                if (!guests.length) return notify('error', warnings[0] ?? 'No guests were found in the file.');
                 edit(() => ({ guests, constraints: { keepApart, keepTogether: [] } }));
                 setWedding((x) => ({ ...x, plan: undefined, planVersion: undefined }));
-                notify(warnings.length ? 'warn' : 'info', `Imported ${guests.length} guests.${warnings.length ? ` ${warnings.length} warning(s): ${warnings.slice(0, 2).join(' ')}` : ''}`);
+                notify(warnings.length ? 'warn' : 'info', `${guests.length} guests imported.${warnings.length ? ` ${warnings.length} warning(s): ${warnings.slice(0, 2).join(' ')}` : ''}`);
               }}
               onAddApart={(a, b) => edit((x) => ({ constraints: { ...x.constraints, keepApart: [...x.constraints.keepApart, [a, b]] } }))}
               onRemoveApart={(i) => edit((x) => ({ constraints: { ...x.constraints, keepApart: x.constraints.keepApart.filter((_, k) => k !== i) } }))}
@@ -360,7 +360,7 @@ export default function App() {
                 const id = newId(suggestion.kind === 'heater' ? 'H' : 'C');
                 edit((x) => ({ devices: [...x.devices, { id, kind: suggestion.kind, x: suggestion.x, y: suggestion.y, radius: suggestion.radius }] }));
                 setSuggestion(undefined);
-                notify('info', `${suggestion.kind === 'heater' ? 'Heater' : 'Cooler'} added. Press “Repair plan” to update the plan: the guests it helps are already at the tables it reaches.`);
+                notify('info', `${suggestion.kind === 'heater' ? 'Heater' : 'Cooler'} added. Use Repair plan to update the seating.`);
               }}
               notify={notify}
             />
@@ -396,14 +396,14 @@ export default function App() {
           />
           {tab === 'venue' && tool !== 'select' && (
             <div className="placing-hint">
-              Click on the plan to place {tool === 'table' ? 'a table' : tool === 'heater' ? 'a heater 🔥' : tool === 'cooler' ? 'a cooler ❄️' : `the ${FEATURES[tool].label.toLowerCase()}`}
-              {grid.snap ? ` (snapping to ${grid.size} m)` : ''} · <button className="linkish" onClick={() => setTool('select')}>done (Esc)</button>
+              Click the plan to place {tool === 'table' ? 'a table' : tool === 'heater' ? 'a heater' : tool === 'cooler' ? 'a cooler' : `the ${FEATURES[tool].label.toLowerCase()}`}.
+               <button className="linkish" onClick={() => setTool('select')}>Done (Esc)</button>
             </div>
           )}
           {busy && (
             <div className="solving">
               <div className="spinner" />
-              {useCloud && cloudEnabled ? 'Step Functions is running 6 solver attempts in parallel on Lambda…' : 'Solving in your browser…'}
+              {useCloud && cloudEnabled ? 'Solving on AWS Step Functions…' : 'Solving…'}
             </div>
           )}
           <div className="plan-scroll">

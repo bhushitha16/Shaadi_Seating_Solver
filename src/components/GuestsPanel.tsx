@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { ageTag } from './AgeSelect';
 import { guestsToCsv, parseGuestsCsv } from '../../shared/csv';
-import { isChild, isElderly } from '../../shared/solver';
+import { isChild, isElderly, MISSED_WARM } from '../../shared/solver';
 import type { Guest, HeaterPref } from '../../shared/solver';
 import { download, type Wedding } from '../store';
 
@@ -17,7 +17,7 @@ interface Props {
 
 type Filter = 'all' | 'prefer' | 'avoid' | 'wheelchair' | 'elderly' | 'children' | 'cold';
 
-export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: '🔥 Warm spot (near a heater)', neutral: '· No preference', avoid: '❄️ Cool spot (away from heat, near a cooler)' };
+export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: 'Warm (near a heater)', neutral: 'No preference', avoid: 'Cool (away from heaters)' };
 
 export function GuestsPanel(p: Props) {
   const { wedding: w } = p;
@@ -50,7 +50,7 @@ export function GuestsPanel(p: Props) {
         case 'children':
           return isChild(g);
         case 'cold':
-          return g.heater === 'prefer' && (reasons[g.id] ?? []).some((r) => r.startsWith('🥶'));
+          return g.heater === 'prefer' && (reasons[g.id] ?? []).some((r) => r.startsWith(MISSED_WARM));
         default:
           return true;
       }
@@ -71,30 +71,30 @@ export function GuestsPanel(p: Props) {
   return (
     <div className="panel">
       <div className="row gap wrap">
-        <button onClick={() => fileRef.current?.click()}>⬆ Import guest CSV</button>
+        <button onClick={() => fileRef.current?.click()}>Import CSV</button>
         <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
         <button className="ghost" onClick={() => download('guests.csv', guestsToCsv(w.guests, w.constraints.keepApart))}>
-          ⬇ Guest list
+          Export CSV
         </button>
-        <a className="small-link" href="data:text/csv;charset=utf-8,name%2Cparty_id%2Cside%2Cage%2Cwheelchair%2Cheater%2Cknows%2Ckeep_apart_from%0AKamla%20Devi%20Sharma%2CSHARMA-1%2Cbride%2C82%2Cno%2C%2C%2C%0ARakesh%20Sharma%2CSHARMA-2%2Cbride%2C58%2Cno%2Cavoid%2C%2CSuresh%20Mathur%0ASuresh%20Mathur%2CMATHUR-1%2Cgroom%2C61%2Cno%2C%2C%2C%0A" download="guest-template.csv">
+        <a className="small-link" href="data:text/csv;charset=utf-8,name%2Cparty_id%2Cside%2Cage_group%2Cwheelchair%2Cheater%2Cknows%2Ckeep_apart_from%0AKamla%20Devi%20Sharma%2CSHARMA-1%2Cbride%2Celderly%2Cno%2C%2C%2C%0ARakesh%20Sharma%2CSHARMA-2%2Cbride%2Cmiddle-aged%2Cno%2Cavoid%2C%2CSuresh%20Mathur%0ASuresh%20Mathur%2CMATHUR-1%2Cgroom%2Cmiddle-aged%2Cno%2C%2C%2C%0A" download="guest-template.csv">
           CSV template
         </a>
       </div>
 
       <p className="hint">
-        <b>{w.guests.length}</b> guests · <b>{counts.prefer}</b> want a warm spot · <b>{counts.avoid}</b> want it cool
+        <b>{w.guests.length}</b> guests · <b>{counts.prefer}</b> warm requests · <b>{counts.avoid}</b> cool requests
       </p>
 
       <div className="row gap">
-        <input className="grow" placeholder="Search name or family…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="grow" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="guest-filter" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter guests">
-          <option value="all">All</option>
-          <option value="prefer">🔥 Want warm</option>
-          <option value="cold">🥶 Wanted warm, didn't get it</option>
-          <option value="avoid">❄️ Want cool</option>
-          <option value="elderly">👴 Senior citizens & 80+</option>
-          <option value="children">🧒 Children</option>
-          <option value="wheelchair">♿ Wheelchair</option>
+          <option value="all">All guests</option>
+          <option value="prefer">Warm requested</option>
+          <option value="cold">Warm request not met</option>
+          <option value="avoid">Cool requested</option>
+          <option value="elderly">Senior citizens and 80+</option>
+          <option value="children">Children</option>
+          <option value="wheelchair">Wheelchair users</option>
         </select>
       </div>
 
@@ -119,18 +119,18 @@ export function GuestsPanel(p: Props) {
               onChange={(e) => p.onSetHeater(g.id, e.target.value as HeaterPref)}
               aria-label={`Climate preference for ${g.name}`}
             >
-              <option value="prefer">🔥 Warm</option>
-              <option value="neutral">· Any</option>
-              <option value="avoid">❄️ Cool</option>
+              <option value="prefer">Warm</option>
+              <option value="neutral">Any</option>
+              <option value="avoid">Cool</option>
             </select>
           </li>
         ))}
-        {list.length > 300 && <li className="muted">…and {list.length - 300} more. Use search.</li>}
-        {!list.length && <li className="muted">No guests match.</li>}
+        {list.length > 300 && <li className="muted">{list.length - 300} more. Refine the search to see them.</li>}
+        {!list.length && <li className="muted">No matching guests.</li>}
       </ul>
 
       <h3>Keep apart</h3>
-      <p className="hint">Two people who must not share a table (yes, those two uncles).</p>
+      <p className="hint">Guests who must not be seated at the same table.</p>
       <ul className="apart-list">
         {w.constraints.keepApart.map(([a, b], i) => (
           <li key={i}>
