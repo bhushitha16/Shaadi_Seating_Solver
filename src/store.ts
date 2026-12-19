@@ -10,6 +10,8 @@ export interface Wedding {
   tables: Table[];
   devices: Device[];
   constraints: Constraints;
+  /** guests who cancelled their RSVP (kept so the change can be undone) */
+  cancelled?: Guest[];
   plan?: SolveOutput;
   /** bumps on every change to guests/tables/devices/layout/constraints; compared with planVersion */
   version: number;

@@ -9,6 +9,8 @@ export interface GridSettings {
 }
 
 interface Props {
+  /** Venue tab: show the building tools. Other tabs: view-only (reach + zoom). */
+  editing: boolean;
   tool: Tool;
   setTool: (t: Tool) => void;
   grid: GridSettings;
@@ -32,6 +34,8 @@ export function CanvasToolbar(p: Props) {
 
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Floor plan tools">
+      {!p.editing && <span className="tb-note">🔒 Layout locked. Edit it on the Venue tab.</span>}
+      {p.editing && (
       <div className="tb-group">
         {btn('select', '✋', 'Select', 'Esc')}
         {btn('heater', '🔥', 'Heater')}
@@ -51,7 +55,9 @@ export function CanvasToolbar(p: Props) {
           ))}
         </select>
       </div>
+      )}
 
+      {p.editing && (
       <div className="tb-group">
         <button className={`tb ${p.grid.show ? 'on' : ''}`} onClick={() => p.setGrid({ ...p.grid, show: !p.grid.show })} title="Show grid (G)" aria-pressed={p.grid.show}>
           <span className="tb-icon">▦</span>
@@ -67,6 +73,7 @@ export function CanvasToolbar(p: Props) {
           <option value={2}>2 m</option>
         </select>
       </div>
+      )}
 
       <div className="tb-group">
         <button className={`tb ${p.showGlow ? 'on' : ''}`} onClick={() => p.setShowGlow(!p.showGlow)} title="Show how far heaters and coolers reach" aria-pressed={p.showGlow}>
@@ -120,6 +127,23 @@ export function Legend() {
       <span>
         <i className="dot ring-added" /> new RSVP
       </span>
+    </div>
+  );
+}
+
+export function ZoneLegend() {
+  return (
+    <div className="legend-bar" aria-label="Legend">
+      <span>
+        <i className="dot" style={{ background: 'rgb(253,186,116)' }} /> warm table
+      </span>
+      <span>
+        <i className="dot" style={{ background: 'rgb(147,210,245)' }} /> cool table
+      </span>
+      <span>♿ accessible (near ramp)</span>
+      <span>🌬 draughty (near entrance)</span>
+      <span>🎵 loud (near stage / dance floor)</span>
+      <span>Drag to move · corner handle resizes features</span>
     </div>
   );
 }

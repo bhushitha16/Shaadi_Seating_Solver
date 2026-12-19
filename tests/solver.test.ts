@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
 import { guestsToCsv, parseGuestsCsv } from '../shared/csv';
-import { applyAutoZones, arrangeTables, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
+import { applyAutoZones, arrangeTables, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
 import {
   BESIDE_HEATER,
   COOL_THRESHOLD,
@@ -266,4 +266,31 @@ describe('grid', () => {
         for (let j = i + 1; j < snapped.length; j++) expect(Math.hypot(snapped[i].x - snapped[j].x, snapped[i].y - snapped[j].y)).toBeGreaterThanOrEqual(90);
     });
   }
+});
+
+describe('auto-arrange rules', () => {
+  for (const preset of PRESETS) {
+    const tables = arrangeTables(preset.layout, preset.tables, 10);
+    const L = preset.layout;
+    it(`${preset.name}: every table is in front of the stage`, () => {
+      const stage = L.features.find((f) => f.kind === 'stage')!;
+      for (const t of tables) expect(inFrontOfStage(t.x, t.y, stage, L)).toBe(true);
+    });
+    it(`${preset.name}: ramp path, entrance walkway, dance floor and buffet stay clear`, () => {
+      for (const t of tables)
+        for (const f of L.features) expect(distToFeature(t.x, t.y, f)).toBeGreaterThanOrEqual(48 + KEEP_CLEAR[f.kind] - 1);
+    });
+    it(`${preset.name}: at least 4 accessible tables beside the ramp`, () => {
+      expect(tables.filter((t) => t.zones.includes('accessible')).length).toBeGreaterThanOrEqual(4);
+    });
+  }
+
+  it('fills from the front, and uses seats behind a pillar only when it has to', () => {
+    const L = PRESETS.find((p) => p.id === 'banquet')!.layout;
+    const few = arrangeTables(L, 12, 10, 1, { accessibleTables: 0 });
+    expect(few.every((t) => hasStageView(t.x, t.y, L))).toBe(true);
+    const stage = L.features.find((f) => f.kind === 'stage')!;
+    const avgDist = (ts: typeof few) => ts.reduce((s, t) => s + Math.abs(stage.x - t.x), 0) / ts.length;
+    expect(avgDist(few)).toBeLessThan(avgDist(arrangeTables(L, 42, 10, 1, { accessibleTables: 0 })));
+  });
 });

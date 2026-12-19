@@ -33,17 +33,15 @@ export interface FeatureInfo {
   reach?: number;
   defaultSize: { w: number; h: number };
   help: string;
-  /** tables can't be auto-placed on top of it */
-  blocks: boolean;
 }
 
 export const FEATURES: Record<FeatureKind, FeatureInfo> = {
-  stage: { label: 'Stage / mandap', icon: '🎵', zone: 'near_stage', reach: 120, defaultSize: { w: 240, h: 60 }, help: 'Tables close to it are loud: elders are kept away.', blocks: true },
-  entrance: { label: 'Entrance / open side', icon: '🚪', zone: 'draughty', reach: 180, defaultSize: { w: 200, h: 20 }, help: 'Tables close to it are draughty: colder, and elders are kept away.', blocks: false },
-  ramp: { label: 'Ramp / step-free access', icon: '♿', zone: 'accessible', reach: 150, defaultSize: { w: 16, h: 200 }, help: 'Tables close to it are wheelchair accessible.', blocks: false },
-  dance_floor: { label: 'Dance floor / DJ', icon: '💃', zone: 'near_stage', reach: 110, defaultSize: { w: 200, h: 150 }, help: 'Tables close to it are loud.', blocks: true },
-  buffet: { label: 'Buffet counter', icon: '🍽️', defaultSize: { w: 220, h: 50 }, help: 'Tables avoid it when you auto-arrange.', blocks: true },
-  pillar: { label: 'Pillar', icon: '▪️', defaultSize: { w: 30, h: 30 }, help: 'Tables avoid it when you auto-arrange.', blocks: true },
+  stage: { label: 'Stage / mandap', icon: '🎵', zone: 'near_stage', reach: 120, defaultSize: { w: 240, h: 60 }, help: 'Tables close to it are loud, so elders are kept away. Auto-arrange only puts tables in front of it, with a gap.' },
+  entrance: { label: 'Entrance / open side', icon: '🚪', zone: 'draughty', reach: 180, defaultSize: { w: 200, h: 20 }, help: 'Tables close to it are draughty: colder, and elders are kept away. Auto-arrange keeps a 1.2 m walkway clear.' },
+  ramp: { label: 'Ramp / step-free access', icon: '♿', zone: 'accessible', reach: 150, defaultSize: { w: 16, h: 200 }, help: 'Tables close to it are wheelchair accessible. Auto-arrange keeps a 0.8 m path clear and puts a row of tables beside it.' },
+  dance_floor: { label: 'Dance floor / DJ', icon: '💃', zone: 'near_stage', reach: 110, defaultSize: { w: 200, h: 150 }, help: 'Tables close to it are loud. Auto-arrange keeps it clear.' },
+  buffet: { label: 'Buffet counter', icon: '🍽️', defaultSize: { w: 220, h: 50 }, help: 'Auto-arrange leaves room to queue, and prefers seats whose view of the stage it doesn\'t block.' },
+  pillar: { label: 'Pillar', icon: '▪️', defaultSize: { w: 30, h: 30 }, help: 'Auto-arrange avoids it, and prefers seats whose view of the stage it doesn\'t block.' },
 };
 
 /** Distance from a point to the nearest edge of a feature (0 if inside). */
@@ -78,38 +76,178 @@ export function applyAutoZones(tables: Table[], layout: VenueLayout): Table[] {
 
 const TABLE_CLEARANCE = 48; // table + seat ring radius
 
-/**
- * Lay out `count` round tables in a grid that fills the venue, skipping spots that overlap features.
- * Returns fewer tables than asked if they don't fit.
- */
-export function arrangeTables(layout: VenueLayout, count: number, capacity: number, startNumber = 1): Table[] {
-  const margin = 60;
-  const W = layout.width - 2 * margin;
-  const H = layout.height - 2 * margin;
-  const minSpacing = 2 * TABLE_CLEARANCE; // ~1.9 m centre to centre: seat rings just clear each other
-  const free = (x: number, y: number) =>
-    layout.features.every((f) => (FEATURES[f.kind]?.blocks ? distToFeature(x, y, f) > TABLE_CLEARANCE : distToFeature(x, y, f) > 20));
-  // Start roomy and tighten the grid until enough free spots exist.
-  for (let s = Math.max(minSpacing, Math.sqrt((W * H) / Math.max(1, count))); s >= minSpacing; s -= 4) {
-    const cols = Math.max(1, Math.floor(W / s) + 1);
-    const rows = Math.max(1, Math.floor(H / s) + 1);
-    const dx = cols > 1 ? W / (cols - 1) : 0;
-    const dy = rows > 1 ? H / (rows - 1) : 0;
-    const spots: { x: number; y: number }[] = [];
-    for (let r = 0; r < rows; r++)
-      for (let c = 0; c < cols; c++) {
-        const x = Math.round(margin + c * dx);
-        const y = Math.round(margin + r * dy);
-        if (free(x, y)) spots.push({ x, y });
-      }
-    if (spots.length >= count || s - 4 < minSpacing) {
-      return spots.slice(0, count).map((p, i) => {
-        const n = startNumber + i;
-        return { id: `T${n}`, name: `Table ${n}`, capacity, zones: zonesFor(p.x, p.y, layout), x: p.x, y: p.y };
-      });
+/** Extra clear space kept around each feature when auto-arranging (on top of the table's own radius). */
+export const KEEP_CLEAR: Record<FeatureKind, number> = {
+  stage: 50, // a gap in front of the mandap
+  dance_floor: 15,
+  buffet: 35, // room to queue
+  pillar: 8,
+  ramp: 40, // ~0.8 m wheelchair path
+  entrance: 60, // ~1.2 m walkway
+};
+
+type Facing = 'up' | 'down' | 'left' | 'right';
+
+/** A stage faces away from the wall it stands against (wide stages face up/down, deep ones left/right). */
+export function stageFacing(stage: Feature, layout: VenueLayout): Facing {
+  if (stage.w >= stage.h) return stage.y + stage.h / 2 < layout.height / 2 ? 'down' : 'up';
+  return stage.x + stage.w / 2 < layout.width / 2 ? 'right' : 'left';
+}
+
+function stageFront(stage: Feature, facing: Facing): { x: number; y: number } {
+  switch (facing) {
+    case 'down':
+      return { x: stage.x + stage.w / 2, y: stage.y + stage.h };
+    case 'up':
+      return { x: stage.x + stage.w / 2, y: stage.y };
+    case 'right':
+      return { x: stage.x + stage.w, y: stage.y + stage.h / 2 };
+    case 'left':
+      return { x: stage.x, y: stage.y + stage.h / 2 };
+  }
+}
+
+/** Is the point in front of the stage (not behind it or level with its sides)? */
+export function inFrontOfStage(x: number, y: number, stage: Feature, layout: VenueLayout): boolean {
+  switch (stageFacing(stage, layout)) {
+    case 'down':
+      return y >= stage.y + stage.h;
+    case 'up':
+      return y <= stage.y;
+    case 'right':
+      return x >= stage.x + stage.w;
+    case 'left':
+      return x <= stage.x;
+  }
+}
+
+function segmentHitsRect(x1: number, y1: number, x2: number, y2: number, f: Feature, pad = 4): boolean {
+  const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 8));
+  for (let i = 1; i < steps; i++) {
+    const x = x1 + ((x2 - x1) * i) / steps;
+    const y = y1 + ((y2 - y1) * i) / steps;
+    if (x >= f.x - pad && x <= f.x + f.w + pad && y >= f.y - pad && y <= f.y + f.h + pad) return true;
+  }
+  return false;
+}
+
+/** Can a guest at (x, y) see the front of the stage, or is a pillar/buffet in the way? */
+export function hasStageView(x: number, y: number, layout: VenueLayout): boolean {
+  const stage = layout.features.find((f) => f.kind === 'stage');
+  if (!stage) return true;
+  const front = stageFront(stage, stageFacing(stage, layout));
+  return !layout.features.some((f) => (f.kind === 'pillar' || f.kind === 'buffet') && segmentHitsRect(x, y, front.x, front.y, f));
+}
+
+/** Where a table may stand: inside the walls, clear of every feature's keep-clear zone, and in front of the stage. */
+export function canPlaceTable(x: number, y: number, layout: VenueLayout): boolean {
+  const m = TABLE_CLEARANCE + 6;
+  if (x < m || y < m || x > layout.width - m || y > layout.height - m) return false;
+  for (const f of layout.features) {
+    if (distToFeature(x, y, f) < TABLE_CLEARANCE + KEEP_CLEAR[f.kind]) return false;
+    if (f.kind === 'stage' && !inFrontOfStage(x, y, f, layout)) return false;
+  }
+  return true;
+}
+
+/** A row of spots alongside each ramp, just outside its wheelchair path, so some tables are always accessible. */
+function rampSpots(layout: VenueLayout, spacing: number): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  const offset = TABLE_CLEARANCE + KEEP_CLEAR.ramp + 10;
+  // extend past the ramp's ends while still within accessible reach
+  const reach = FEATURES.ramp.reach ?? 150;
+  const extend = Math.floor(Math.sqrt(Math.max(0, reach * reach - offset * offset))) - 5;
+  for (const r of layout.features.filter((f) => f.kind === 'ramp')) {
+    const vertical = r.h >= r.w;
+    if (vertical) {
+      const right = r.x + r.w / 2 < layout.width / 2;
+      const x = right ? r.x + r.w + offset : r.x - offset;
+      for (let y = r.y - extend; y <= r.y + r.h + extend; y += spacing) out.push({ x, y });
+    } else {
+      const below = r.y + r.h / 2 < layout.height / 2;
+      const y = below ? r.y + r.h + offset : r.y - offset;
+      for (let x = r.x - extend; x <= r.x + r.w + extend; x += spacing) out.push({ x, y });
     }
   }
-  return [];
+  return out.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+}
+
+export interface ArrangeOptions {
+  /** how many tables to place along ramps first (default 6) */
+  accessibleTables?: number;
+}
+
+/**
+ * Lay out `count` round tables:
+ *  1. a row of accessible tables beside the ramp(s);
+ *  2. the rest on an even grid, only in front of the stage, keeping walkways clear
+ *     (ramp path, entrance walkway, around the dance floor/buffet/pillars);
+ *  3. when there are more spots than tables, fill from the front: clear view of the stage first, then closest.
+ * Returns fewer tables than asked if they don't fit. Tables are numbered front-to-back, left-to-right.
+ */
+export function arrangeTables(layout: VenueLayout, count: number, capacity: number, startNumber = 1, opts: ArrangeOptions = {}): Table[] {
+  const minSpacing = 2 * TABLE_CLEARANCE; // ~1.9 m centre to centre: seat rings just clear each other
+  const stage = layout.features.find((f) => f.kind === 'stage');
+  const facing = stage ? stageFacing(stage, layout) : undefined;
+  const front = stage && facing ? stageFront(stage, facing) : { x: layout.width / 2, y: 0 };
+  const score = (x: number, y: number) => (hasStageView(x, y, layout) ? 0 : 100_000) + Math.hypot(x - front.x, y - front.y);
+
+  const wantAccessible = Math.min(count, opts.accessibleTables ?? 6);
+  let best: { x: number; y: number }[] = [];
+
+  // Comfortable 2.5 m spacing first, tightening to the minimum only if the tables don't fit.
+  const spacings: number[] = [];
+  for (let s = 125; s > minSpacing; s -= 3) spacings.push(s);
+  spacings.push(minSpacing);
+  for (const s of spacings) {
+    // 1. accessible row along ramps
+    const chosen: { x: number; y: number }[] = [];
+    for (const p of rampSpots(layout, Math.max(minSpacing, s * 0.9))) {
+      if (chosen.length >= wantAccessible) break;
+      if (!canPlaceTable(p.x, p.y, layout)) continue;
+      if (chosen.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minSpacing)) continue;
+      chosen.push(p);
+    }
+    // 2. grid, anchored so rows line up parallel to the stage front
+    const m = TABLE_CLEARANCE + 6;
+    const spots: { x: number; y: number }[] = [];
+    for (let y = m; y <= layout.height - m; y += s)
+      for (let x = m; x <= layout.width - m; x += s) {
+        const px = Math.round(x);
+        const py = Math.round(y);
+        if (!canPlaceTable(px, py, layout)) continue;
+        if (chosen.some((q) => Math.hypot(q.x - px, q.y - py) < minSpacing)) continue;
+        spots.push({ x: px, y: py });
+      }
+    // 3. fill from the front
+    spots.sort((a, b) => score(a.x, a.y) - score(b.x, b.y));
+    const all = [...chosen, ...spots.slice(0, Math.max(0, count - chosen.length))];
+    if (all.length > best.length) best = all;
+    if (all.length >= count) break;
+  }
+
+  // number front-to-back, then left-to-right (relative to the stage)
+  const along = (p: { x: number; y: number }) => {
+    switch (facing) {
+      case 'up':
+        return [-p.y, p.x];
+      case 'left':
+        return [-p.x, p.y];
+      case 'right':
+        return [p.x, p.y];
+      default:
+        return [p.y, p.x];
+    }
+  };
+  best.sort((a, b) => {
+    const [a1, a2] = along(a);
+    const [b1, b2] = along(b);
+    return Math.abs(a1 - b1) > 20 ? a1 - b1 : a2 - b2;
+  });
+  return best.slice(0, count).map((p, i) => {
+    const n = startNumber + i;
+    return { id: `T${n}`, name: `Table ${n}`, capacity, zones: zonesFor(p.x, p.y, layout), x: p.x, y: p.y };
+  });
 }
 
 // ---------------- Presets
@@ -223,7 +361,7 @@ export const PRESETS: VenuePreset[] = [
         { id: 'F-stage', kind: 'stage', x: 600, y: 20, w: 180, h: 70 },
         { id: 'F-e1', kind: 'entrance', x: 0, y: 300, w: 20, h: 200 },
         { id: 'F-e2', kind: 'entrance', x: 300, y: 780, w: 200, h: 20 },
-        { id: 'F-ramp', kind: 'ramp', x: 20, y: 20, w: 16, h: 220 },
+        { id: 'F-ramp', kind: 'ramp', x: 20, y: 20, w: 16, h: 270 },
       ],
     },
     heaters: 5,

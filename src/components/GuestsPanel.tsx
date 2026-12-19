@@ -27,7 +27,10 @@ export function GuestsPanel(p: Props) {
   const reasons = w.plan?.reasons ?? {};
   const tableName = useMemo(() => new Map(w.tables.map((t) => [t.id, t.name])), [w.tables]);
   const byName = useMemo(() => new Map(w.guests.map((g) => [g.name.toLowerCase(), g.id])), [w.guests]);
-  const byId = useMemo(() => new Map(w.guests.map((g) => [g.id, g])), [w.guests]);
+  const byId = useMemo(
+    () => new Map<string, Guest>([...(w.cancelled ?? []).map((g) => [g.id, { ...g, name: `${g.name} (cancelled)` }] as [string, Guest]), ...w.guests.map((g) => [g.id, g] as [string, Guest])]),
+    [w.guests, w.cancelled],
+  );
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();

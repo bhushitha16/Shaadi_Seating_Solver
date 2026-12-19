@@ -3,11 +3,12 @@ import { planToCsv } from '../shared/csv';
 import { FEATURES } from '../shared/layout';
 import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../shared/solver';
 import { cloudEnabled, solve } from './api';
-import { CanvasToolbar, Legend, type GridSettings } from './components/CanvasToolbar';
+import { CanvasToolbar, Legend, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
 import { ChangesPanel } from './components/ChangesPanel';
 import { DetailPanel } from './components/DetailPanel';
 import { FloorPlan, type Tool } from './components/FloorPlan';
 import { GuestsPanel } from './components/GuestsPanel';
+import { VenueInspector } from './components/VenueInspector';
 import { newTableAt, VenuePanel } from './components/VenuePanel';
 import { download, emptyWedding, isPlanStale, newId, sampleWedding, useWedding, type Wedding } from './store';
 
@@ -18,7 +19,11 @@ function toInput(w: Wedding, mode: SolveMode): SolveInput {
     guests: w.guests,
     tables: w.tables,
     devices: w.devices,
-    constraints: w.constraints,
+    // rules about cancelled guests stay stored (for undo) but aren't sent to the solver
+    constraints: {
+      ...w.constraints,
+      keepApart: w.constraints.keepApart.filter(([a, b]) => w.guests.some((g) => g.id === a) && w.guests.some((g) => g.id === b)),
+    },
     mode,
     previous: mode === 'REPAIR' ? w.plan?.assignment : undefined,
   };
@@ -80,13 +85,21 @@ export default function App() {
 
   // ---- edits
   const setHeaterPref = (id: string, heater: Guest['heater']) => edit((x) => ({ guests: x.guests.map((g) => (g.id === id ? { ...g, heater } : g)) }));
-  const removeGuest = (id: string) => {
-    edit((x) => ({
-      guests: x.guests.filter((g) => g.id !== id),
-      constraints: { ...x.constraints, keepApart: x.constraints.keepApart.filter(([a, b]) => a !== id && b !== id) },
-    }));
+  /** Cancelled RSVP: move the guest to the cancelled list (keep-apart rules are kept for undo). */
+  const cancelGuest = (id: string) => {
+    const g = w.guests.find((x) => x.id === id);
+    if (!g) return;
+    edit((x) => ({ guests: x.guests.filter((y) => y.id !== id), cancelled: [...(x.cancelled ?? []).filter((y) => y.id !== id), g] }));
     setSelGuest(undefined);
+    notify('info', `${g.name} cancelled. Press “Repair plan” to free their seat without moving anyone else.`);
   };
+  const restoreGuest = (id: string) => {
+    const g = (w.cancelled ?? []).find((x) => x.id === id);
+    if (!g) return;
+    edit((x) => ({ guests: [...x.guests, g], cancelled: (x.cancelled ?? []).filter((y) => y.id !== id) }));
+  };
+  /** Remove a new RSVP that was never seated (a mistake, not a cancellation). */
+  const removeAdded = (id: string) => edit((x) => ({ guests: x.guests.filter((g) => g.id !== id) }));
   const addGuests = (gs: Guest[]) => {
     edit((x) => ({ guests: [...x.guests, ...gs] }));
     notify('info', `Added ${gs.length} guest${gs.length === 1 ? '' : 's'}. Press “Repair plan” to seat them without reshuffling everyone.`);
@@ -142,7 +155,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setTool('select');
         clearSelection();
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && tab === 'venue') {
         deleteSelected();
       } else if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey) {
         setGrid({ ...grid, show: !grid.show });
@@ -153,6 +166,18 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+
+  // Leaving the Venue tab: stop placing and drop venue-only selections
+  useEffect(() => {
+    if (tab !== 'venue') {
+      setTool('select');
+      setSelDevice(undefined);
+      setSelFeature(undefined);
+      setSuggestion(undefined);
+    } else {
+      setSelGuest(undefined);
+    }
+  }, [tab]);
 
   const canRepair = Boolean(plan && Object.keys(plan.assignment).length);
   const unseated = plan ? w.guests.filter((g) => !plan.assignment[g.id]).length : w.guests.length;
@@ -240,13 +265,17 @@ export default function App() {
 
       {stale && (
         <div className="banner warn">
-          The guest list or venue changed since this plan was made. <b>Repair plan</b> seats the changes and keeps everyone else in place. <b>Re-solve</b> starts over.
+          <span>
+            The guest list or venue changed since this plan was made. <b>Repair plan</b> seats the changes and keeps everyone else in place. <b>Re-solve</b> starts over.
+          </span>
         </div>
       )}
       {moved && !stale && (
         <div className="banner diff">
-          🩹 Repair: <b>{moved.added.length}</b> added · <b>{moved.moved.length}</b> moved · <b>{moved.removed.length}</b> removed · <b>{moved.unchanged}</b> unchanged.{' '}
-          {moved.moved.length === 0 ? 'Nobody had to move.' : 'Printed place cards for unchanged guests still work.'}
+          <span>
+            🩹 Repair: <b>{moved.added.length}</b> added · <b>{moved.moved.length}</b> moved · <b>{moved.removed.length}</b> removed · <b>{moved.unchanged}</b> unchanged.{' '}
+            {moved.moved.length === 0 ? 'Nobody had to move.' : 'Printed place cards for unchanged guests still work.'}
+          </span>
         </div>
       )}
       {plan?.diagnostics
@@ -328,9 +357,6 @@ export default function App() {
               wedding={w}
               edit={edit}
               gridSize={grid.size}
-              selectedDevice={selDevice}
-              selectedTable={selTable}
-              selectedFeature={selFeature}
               clearSelection={clearSelection}
               suggestion={suggestion}
               canSuggest={Boolean(plan)}
@@ -345,16 +371,28 @@ export default function App() {
               notify={notify}
             />
           )}
-          {tab === 'changes' && <ChangesPanel wedding={w} onAddGuests={addGuests} />}
+          {tab === 'changes' && (
+            <ChangesPanel
+              wedding={w}
+              busy={!!busy}
+              onAddGuests={addGuests}
+              onCancelGuest={cancelGuest}
+              onRestoreGuest={restoreGuest}
+              onRemoveAdded={removeAdded}
+              onRepair={() => run('REPAIR')}
+              onSelectGuest={(id) => {
+                setSelGuest(id);
+                setSelTable(undefined);
+              }}
+            />
+          )}
         </aside>
 
         <section className="canvas">
           <CanvasToolbar
+            editing={tab === 'venue'}
             tool={tool}
-            setTool={(t) => {
-              setTool(t);
-              if (t !== 'select') setTab('venue');
-            }}
+            setTool={setTool}
             grid={grid}
             setGrid={setGrid}
             zoom={zoom}
@@ -362,7 +400,7 @@ export default function App() {
             showGlow={showGlow}
             setShowGlow={setShowGlow}
           />
-          {tool !== 'select' && (
+          {tab === 'venue' && tool !== 'select' && (
             <div className="placing-hint">
               Click on the plan to place {tool === 'table' ? 'a table' : tool === 'heater' ? 'a heater 🔥' : tool === 'cooler' ? 'a cooler ❄️' : `the ${FEATURES[tool].label.toLowerCase()}`}
               {grid.snap ? ` (snapping to ${grid.size} m)` : ''} · <button className="linkish" onClick={() => setTool('select')}>done (Esc)</button>
@@ -377,7 +415,8 @@ export default function App() {
           <div className="plan-scroll">
           <FloorPlan
             wedding={w}
-            tool={tool}
+            editable={tab === 'venue'}
+            tool={tab === 'venue' ? tool : 'select'}
             grid={grid}
             zoom={zoom}
             selectedTable={selTable}
@@ -410,11 +449,23 @@ export default function App() {
             onPlace={place}
           />
           </div>
-          <Legend />
+          {tab === 'venue' ? <ZoneLegend /> : <Legend />}
         </section>
 
         <aside className="details">
-          <DetailPanel wedding={w} selectedTable={selTable} selectedGuest={selGuest} onSelectGuest={setSelGuest} onSetHeater={setHeaterPref} onRemoveGuest={removeGuest} />
+          {tab === 'venue' ? (
+            <VenueInspector wedding={w} edit={edit} selectedDevice={selDevice} selectedTable={selTable} selectedFeature={selFeature} clearSelection={clearSelection} />
+          ) : (
+            <DetailPanel
+              wedding={w}
+              selectedTable={selTable}
+              selectedGuest={selGuest}
+              onSelectGuest={setSelGuest}
+              onSetHeater={setHeaterPref}
+              onRemoveGuest={cancelGuest}
+              allowRemove={tab === 'changes'}
+            />
+          )}
         </aside>
       </main>
 

@@ -10,6 +10,8 @@ interface Props {
   onSelectGuest: (id: string) => void;
   onSetHeater: (id: string, pref: HeaterPref) => void;
   onRemoveGuest: (id: string) => void;
+  /** only the Late RSVPs tab can cancel guests */
+  allowRemove: boolean;
 }
 
 export function DetailPanel(p: Props) {
@@ -59,18 +61,6 @@ export function DetailPanel(p: Props) {
             )}
           </div>
         )}
-        <h4>Shortcuts</h4>
-        <ul className="shortcuts">
-          <li>
-            <kbd>Esc</kbd> back to select
-          </li>
-          <li>
-            <kbd>Del</kbd> remove selected heater, cooler, table or feature
-          </li>
-          <li>
-            <kbd>G</kbd> grid · <kbd>S</kbd> snap to grid
-          </li>
-        </ul>
       </div>
     );
   }
@@ -105,9 +95,11 @@ export function DetailPanel(p: Props) {
               <li key={i}>{r}</li>
             ))}
           </ul>
-          <button className="danger small" onClick={() => p.onRemoveGuest(guest.id)}>
-            Remove (cancelled)
-          </button>
+          {p.allowRemove && (
+            <button className="danger small" onClick={() => p.onRemoveGuest(guest.id)}>
+              ✕ Cancelled their RSVP
+            </button>
+          )}
         </div>
       )}
 

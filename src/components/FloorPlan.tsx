@@ -9,6 +9,8 @@ export type Tool = 'select' | 'heater' | 'cooler' | 'table' | FeatureKind;
 
 interface Props {
   wedding: Wedding;
+  /** true on the Venue tab: drag/place/resize. false: layout is locked; click seats and tables to inspect. */
+  editable: boolean;
   tool: Tool;
   selectedTable?: string;
   selectedGuest?: string;
@@ -98,6 +100,10 @@ export function FloorPlan(p: Props) {
 
   const startDrag = (e: React.PointerEvent, kind: 'table' | 'device' | 'feature', id: string, x: number, y: number) => {
     e.stopPropagation();
+    if (!p.editable) {
+      if (kind === 'table') p.onSelectTable(id);
+      return;
+    }
     if (tool !== 'select') return;
     const pt = toSvg(e);
     (e.target as Element).setPointerCapture?.(e.pointerId);
@@ -152,7 +158,7 @@ export function FloorPlan(p: Props) {
   return (
     <svg
       ref={svg}
-      className={`floorplan ${tool === 'select' ? '' : 'placing'}`}
+      className={`floorplan ${tool === 'select' ? '' : 'placing'} ${p.editable ? 'editable' : 'locked'}`}
       viewBox={`${-pad} ${-pad} ${VW + pad + 8} ${VH + pad + 8}`}
       style={{ width: `${p.zoom * 100}%` }}
       onPointerMove={onMove}
@@ -313,6 +319,7 @@ export function FloorPlan(p: Props) {
                   r={g.wheelchair ? 8 : 6}
                   fill={seatColor(g, cv)}
                   className={cls}
+                  pointerEvents={p.editable ? 'none' : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
                     p.onSelectGuest(g.id);
