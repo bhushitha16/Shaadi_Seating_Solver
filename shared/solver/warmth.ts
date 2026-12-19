@@ -1,4 +1,4 @@
-import type { Device, Guest, Table } from './types';
+import type { AgeGroup, Device, Guest, Table } from './types';
 
 /** A table at or above this warmth counts as a "warm seat". */
 export const WARM_THRESHOLD = 0.5;
@@ -51,18 +51,61 @@ export function seatUnits(g: Guest): number {
   return g.wheelchair ? 1.5 : 1;
 }
 
+/** Age groups, youngest first. */
+export const AGE_GROUPS: { id: AgeGroup; label: string; short: string; icon: string; aliases: string[] }[] = [
+  { id: 'toddler', label: 'Toddler (under 5)', short: 'Toddler', icon: '👶', aliases: ['toddler', 'toddlers', 'baby', 'babies', 'infant', 'under 5'] },
+  { id: 'child', label: 'Child (5–12)', short: 'Child', icon: '🧒', aliases: ['child', 'children', 'kid', 'kids'] },
+  { id: 'teen', label: 'Teenager (13–19)', short: 'Teen', icon: '🧑', aliases: ['teen', 'teens', 'teenager', 'teenagers'] },
+  { id: 'adult', label: 'Adult (20–39)', short: 'Adult', icon: '', aliases: ['adult', 'adults', 'young adult', 'young adults', 'young'] },
+  { id: 'middle', label: 'Middle-aged (40–64)', short: 'Middle-aged', icon: '', aliases: ['middle', 'middle-aged', 'middle aged', 'mid aged', 'mid-aged', 'mid aged adult', 'mid aged adults', 'middle-aged adult'] },
+  { id: 'senior', label: 'Senior citizen (65–79)', short: 'Senior', icon: '👴', aliases: ['senior', 'seniors', 'senior citizen', 'senior citizens', '65+'] },
+  { id: 'elderly', label: 'Elderly (80+)', short: '80+', icon: '👵', aliases: ['elderly', 'elder', 'elders', '80+', 'very old'] },
+];
+const AGE_INDEX = new Map(AGE_GROUPS.map((a, i) => [a.id, i]));
+export const DEFAULT_AGE_GROUP: AgeGroup = 'adult';
+
+export function ageGroupInfo(a: AgeGroup) {
+  return AGE_GROUPS[AGE_INDEX.get(a) ?? 3];
+}
+/** 0 = youngest … 6 = oldest; handy for sorting. */
+export function ageRank(g: Guest): number {
+  return AGE_INDEX.get(g.ageGroup) ?? 3;
+}
+/** Turn an exact age into a group (used for old files that still have an age column). */
+export function ageGroupFromAge(age: number): AgeGroup {
+  if (age < 5) return 'toddler';
+  if (age < 13) return 'child';
+  if (age < 20) return 'teen';
+  if (age < 40) return 'adult';
+  if (age < 65) return 'middle';
+  if (age < 80) return 'senior';
+  return 'elderly';
+}
+/** Accepts a group id, a label or alias ("senior citizens", "kids") or a plain number. */
+export function parseAgeGroup(raw: string): AgeGroup | undefined {
+  const t = raw.trim().toLowerCase();
+  if (!t) return undefined;
+  if (/^\d+(\.\d+)?$/.test(t)) return ageGroupFromAge(Number(t));
+  for (const a of AGE_GROUPS) if (a.id === t || a.short.toLowerCase() === t || a.label.toLowerCase() === t || a.aliases.includes(t)) return a.id;
+  return undefined;
+}
+
 export function isElderly(g: Guest): boolean {
-  return (g.age ?? 0) >= 65;
+  return g.ageGroup === 'senior' || g.ageGroup === 'elderly';
 }
 
 export function isToddler(g: Guest): boolean {
-  return g.child && g.age !== undefined && g.age < 5;
+  return g.ageGroup === 'toddler';
 }
 
-/** Who gets the warm seats first when there aren't enough: wheelchair & 80+ → 65+ → everyone else. */
+export function isChild(g: Guest): boolean {
+  return g.ageGroup === 'toddler' || g.ageGroup === 'child';
+}
+
+/** Who gets the warm seats first when there aren't enough: wheelchair & 80+ → senior citizens → everyone else. */
 export function heaterPriority(g: Guest): number {
-  if (g.wheelchair || (g.age ?? 0) >= 80) return 3;
-  if ((g.age ?? 0) >= 65) return 2;
+  if (g.wheelchair || g.ageGroup === 'elderly') return 3;
+  if (g.ageGroup === 'senior') return 2;
   return 1;
 }
 

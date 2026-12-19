@@ -2,6 +2,7 @@
 // 400 guests, 42 tables of 10, 6 heaters, a draughty entrance, an accessible ramp, and two uncles who must not meet.
 
 import { mulberry32 } from './solver/optimize';
+import { ageGroupFromAge } from './solver/warmth';
 import { shamianaLayout, zonesFor, type VenueLayout } from './layout';
 import type { Constraints, Device, Guest, HeaterPref, Side, Table } from './solver/types';
 
@@ -73,6 +74,9 @@ export function makeSampleWedding(): SampleWedding {
   const guests: Guest[] = [];
   let gid = 1;
   const usedNames = new Set<string>();
+  // exact ages are only used while generating; guests store an age group
+  const ages = new Map<Guest, number>();
+  const ageOf = (g: Guest) => ages.get(g) ?? 0;
 
   const person = (first: string[], surname: string, partyId: string, side: Side, age: number, extra: Partial<Guest> = {}): Guest => {
     let name = `${pick(first)} ${surname}`;
@@ -84,13 +88,13 @@ export function makeSampleWedding(): SampleWedding {
       name,
       partyId,
       side,
-      age,
+      ageGroup: ageGroupFromAge(age),
       wheelchair: false,
-      child: age < 13,
       heater: 'neutral',
       knows: [],
       ...extra,
     };
+    ages.set(g, age);
     guests.push(g);
     return g;
   };
@@ -129,7 +133,7 @@ export function makeSampleWedding(): SampleWedding {
 
   // --- Extra elders: great-aunts/uncles (some 80+), mostly in pairs
   const elderSurnames = ['Sharma', 'Verma', 'Mathur', 'Joshi', 'Tiwari', 'Saxena', 'Kapoor', 'Mehta'];
-  while (guests.filter((g) => (g.age ?? 0) >= 65).length < 52) {
+  while (guests.filter((g) => ageOf(g) >= 65).length < 52) {
     const s = pick(elderSurnames);
     const side: Side = ['Sharma', 'Joshi', 'Saxena', 'Mehta'].includes(s) ? 'bride' : 'groom';
     const p = newParty(s);
@@ -155,24 +159,24 @@ export function makeSampleWedding(): SampleWedding {
   }
 
   // --- Wheelchairs: four elders and two others
-  const elders = guests.filter((g) => (g.age ?? 0) >= 72);
+  const elders = guests.filter((g) => ageOf(g) >= 72);
   for (const g of [elders[1], elders[6], elders[11], elders[17]]) if (g) g.wheelchair = true;
-  const midAge = guests.filter((g) => (g.age ?? 0) >= 40 && (g.age ?? 0) < 60);
+  const midAge = guests.filter((g) => ageOf(g) >= 40 && ageOf(g) < 60);
   for (const g of [midAge[9], midAge[33]]) if (g) g.wheelchair = true;
 
   // --- Heater preferences: elders prefer by default; some others feel the cold; young cousins avoid
-  for (const g of guests) if ((g.age ?? 0) >= 65) g.heater = 'prefer';
-  const adults = guests.filter((g) => (g.age ?? 0) >= 30 && (g.age ?? 0) < 65 && !g.wheelchair);
+  for (const g of guests) if (ageOf(g) >= 65) g.heater = 'prefer';
+  const adults = guests.filter((g) => ageOf(g) >= 30 && ageOf(g) < 65 && !g.wheelchair);
   const shuffled = [...adults].sort(() => rand() - 0.5);
   for (const g of shuffled.slice(0, 60)) g.heater = 'prefer';
   for (const g of guests.filter((g) => g.wheelchair)) g.heater = 'prefer';
-  const young = guests.filter((g) => (g.age ?? 0) >= 16 && (g.age ?? 0) <= 30).sort(() => rand() - 0.5);
+  const young = guests.filter((g) => ageOf(g) >= 16 && ageOf(g) <= 30).sort(() => rand() - 0.5);
   for (const g of young.slice(0, 25)) g.heater = 'avoid';
 
   // --- The two uncles
-  const rakesh = guests.find((g) => g.name.endsWith('Sharma') && (g.age ?? 0) >= 45 && (g.age ?? 0) < 65 && g.knows.length && !g.wheelchair)!;
+  const rakesh = guests.find((g) => g.name.endsWith('Sharma') && ageOf(g) >= 45 && ageOf(g) < 65 && g.knows.length && !g.wheelchair)!;
   rakesh.name = 'Rakesh Sharma';
-  const suresh = guests.find((g) => g.name.endsWith('Mathur') && (g.age ?? 0) >= 45 && (g.age ?? 0) < 65 && g.knows.length && !g.wheelchair)!;
+  const suresh = guests.find((g) => g.name.endsWith('Mathur') && ageOf(g) >= 45 && ageOf(g) < 65 && g.knows.length && !g.wheelchair)!;
   suresh.name = 'Suresh Mathur';
 
   return {
@@ -193,9 +197,8 @@ export function makeLateFamily(startId: number): Guest[] {
     name,
     partyId: p,
     side: 'groom',
-    age,
+    ageGroup: ageGroupFromAge(age),
     wheelchair: false,
-    child: age < 13,
     heater,
     knows: [],
     ...extra,

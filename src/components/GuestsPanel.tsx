@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
+import { ageTag } from './AgeSelect';
 import { guestsToCsv, parseGuestsCsv } from '../../shared/csv';
+import { isChild, isElderly } from '../../shared/solver';
 import type { Guest, HeaterPref } from '../../shared/solver';
 import { download, type Wedding } from '../store';
 
@@ -13,7 +15,7 @@ interface Props {
   onRemoveApart: (i: number) => void;
 }
 
-type Filter = 'all' | 'prefer' | 'avoid' | 'wheelchair' | 'elderly' | 'cold';
+type Filter = 'all' | 'prefer' | 'avoid' | 'wheelchair' | 'elderly' | 'children' | 'cold';
 
 export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: '🔥 Warm spot (near a heater)', neutral: '· No preference', avoid: '❄️ Cool spot (away from heat, near a cooler)' };
 
@@ -44,7 +46,9 @@ export function GuestsPanel(p: Props) {
         case 'wheelchair':
           return g.wheelchair;
         case 'elderly':
-          return (g.age ?? 0) >= 65;
+          return isElderly(g);
+        case 'children':
+          return isChild(g);
         case 'cold':
           return g.heater === 'prefer' && (reasons[g.id] ?? []).some((r) => r.startsWith('🥶'));
         default:
@@ -88,7 +92,8 @@ export function GuestsPanel(p: Props) {
           <option value="prefer">🔥 Want warm</option>
           <option value="cold">🥶 Wanted warm, didn't get it</option>
           <option value="avoid">❄️ Want cool</option>
-          <option value="elderly">👵 65+</option>
+          <option value="elderly">👴 Senior citizens & 80+</option>
+          <option value="children">🧒 Children</option>
           <option value="wheelchair">♿ Wheelchair</option>
         </select>
       </div>
@@ -99,9 +104,8 @@ export function GuestsPanel(p: Props) {
             <div className="gname">
               {g.name}
               <span className="muted">
-                {g.age !== undefined ? ` ${g.age}` : ''}
+                {ageTag(g)}
                 {g.wheelchair ? ' ♿' : ''}
-                {g.child ? ' 🧒' : ''}
               </span>
               <div className="muted tiny">
                 {g.partyId} · {g.side}

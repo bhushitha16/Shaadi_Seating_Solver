@@ -84,6 +84,7 @@ export default function App() {
   };
 
   // ---- edits
+  const setAgeGroup = (id: string, ageGroup: Guest['ageGroup']) => edit((x) => ({ guests: x.guests.map((g) => (g.id === id ? { ...g, ageGroup } : g)) }));
   const setHeaterPref = (id: string, heater: Guest['heater']) => edit((x) => ({ guests: x.guests.map((g) => (g.id === id ? { ...g, heater } : g)) }));
   /** Cancelled RSVP: move the guest to the cancelled list (keep-apart rules are kept for undo). */
   const cancelGuest = (id: string) => {
@@ -462,6 +463,7 @@ export default function App() {
               selectedGuest={selGuest}
               onSelectGuest={setSelGuest}
               onSetHeater={setHeaterPref}
+              onSetAgeGroup={setAgeGroup}
               onRemoveGuest={cancelGuest}
               allowRemove={tab === 'changes'}
             />

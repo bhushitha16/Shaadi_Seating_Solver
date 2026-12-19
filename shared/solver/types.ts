@@ -5,15 +5,15 @@ export type Zone = 'draughty' | 'accessible' | 'near_stage';
 /** Climate wish: 'prefer' = wants a warm spot, 'avoid' = wants a cool spot (away from heaters, near coolers). */
 export type HeaterPref = 'prefer' | 'neutral' | 'avoid';
 export type Side = 'bride' | 'groom';
+export type AgeGroup = 'toddler' | 'child' | 'teen' | 'adult' | 'middle' | 'senior' | 'elderly';
 
 export interface Guest {
   id: string;
   name: string;
   partyId: string;
   side: Side;
-  age?: number;
+  ageGroup: AgeGroup;
   wheelchair: boolean;
-  child: boolean;
   heater: HeaterPref;
   /** ids of other guests this guest would like to sit with */
   knows: string[];

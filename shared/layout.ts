@@ -303,6 +303,58 @@ export function placeHeaters(tables: Table[], count: number, coolers: Device[] =
   return heaters;
 }
 
+/** Floor-plan sizes used to decide whether a heater/cooler is in the way. */
+export const DEVICE_RADIUS = 14; // the drawn marker
+const SEAT_RING = 45; // table centre → outer edge of the chairs
+const DEVICE_GAP = 30; // centre-to-centre between two devices
+
+/** Is a heater/cooler at (x, y) clear of tables, venue features, the walls and other devices? */
+export function deviceSpotFree(x: number, y: number, tables: Pick<Table, 'x' | 'y'>[], layout: VenueLayout, others: Pick<Device, 'x' | 'y'>[] = [], slack = 0): boolean {
+  const r = DEVICE_RADIUS;
+  if (x < r || y < r || x > layout.width - r || y > layout.height - r) return false;
+  if (tables.some((t) => Math.hypot(t.x - x, t.y - y) < SEAT_RING + r - slack)) return false;
+  if (layout.features.some((f) => distToFeature(x, y, f) < r + 2)) return false;
+  return !others.some((o) => Math.hypot(o.x - x, o.y - y) < DEVICE_GAP);
+}
+
+/**
+ * After the tables or the venue change, move any heater/cooler that now sits on a table, a ramp,
+ * the stage or another feature to the nearest free spot. Devices that aren't in the way stay put.
+ */
+export function relocateDevices(devices: Device[], tables: Pick<Table, 'x' | 'y'>[], layout: VenueLayout): { devices: Device[]; moved: string[] } {
+  const moved: string[] = [];
+  const placed: Device[] = [];
+  // devices that are already fine keep their spot (and block it for the others)
+  const fine = new Set(devices.filter((d, i) => deviceSpotFree(d.x, d.y, tables, layout, devices.filter((_, k) => k < i))).map((d) => d.id));
+  for (const d of devices) if (fine.has(d.id)) placed.push(d);
+  const step = 8;
+  const out = devices.map((d) => {
+    if (fine.has(d.id)) return d;
+    let best: { x: number; y: number } | undefined;
+    // try strict clearance first; squeeze a little if the hall is packed
+    for (const slack of [0, 6, 12]) {
+      let bestD = Infinity;
+      for (let r = 1; r * step < Math.max(layout.width, layout.height) && !best; r++) {
+        for (let dx = -r; dx <= r; dx++)
+          for (let dy = -r; dy <= r; dy++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+            const x = Math.round(d.x + dx * step);
+            const y = Math.round(d.y + dy * step);
+            if (!deviceSpotFree(x, y, tables, layout, placed, slack)) continue;
+            const dist = Math.hypot(x - d.x, y - d.y);
+            if (dist < bestD) (bestD = dist), (best = { x, y });
+          }
+      }
+      if (best) break;
+    }
+    const nd = best ? { ...d, ...best } : d;
+    if (best) moved.push(d.id);
+    placed.push(nd);
+    return nd;
+  });
+  return { devices: out, moved };
+}
+
 /** The default: an open-sided shamiana on a lawn, 20 m × 14 m. Matches the sample wedding's tables. */
 export function shamianaLayout(): VenueLayout {
   return {

@@ -14,7 +14,7 @@ Upload a guest list, draw your venue (or start from a preset), place heaters and
 
 When a family **RSVPs at the last minute**, press **Repair plan**. The new family is seated with as few other guests moved as possible, so place cards you've already printed stay valid. The **climate advisor** tells you where one more rented heater or cooler would help the most guests.
 
-**Your venue, your layout:** set the size in metres; drag and resize the stage, entrances, ramp, dance floor, buffet and pillars; click to add tables or auto-arrange them in a grid. Presets: lawn *shamiana*, banquet hall, rooftop terrace. Table zones follow the layout automatically (near an entrance = draughty, near the ramp = accessible, near the stage or dance floor = loud), and you can override them by hand. Layouts can be exported and re-imported as JSON.
+**Your venue, your layout:** set the size in metres; drag and resize the stage, entrances, ramp, dance floor, buffet and pillars; click to add tables or auto-arrange them: tables go in front of the stage with a clear view, walkways by the ramp, entrance, dance floor and buffet stay open, wheelchair tables sit next to the ramp, and any heater or cooler left in the way is moved. Presets: lawn *shamiana*, banquet hall, rooftop terrace. Table zones follow the layout automatically (near an entrance = draughty, near the ramp = accessible, near the stage or dance floor = loud), and you can override them by hand. Layouts can be exported and re-imported as JSON.
 
 ## Where AWS fits
 
@@ -45,9 +45,9 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 
 1. **Climate model:** each table gets a climate from −1 (right by a cooler) to +1 (right by a heater). Every device fades linearly to zero at its reach, devices of the same kind add up, and draughty tables lose 0.3. Climate ≥ 0.5 is a "warm seat" and ≤ −0.5 is a "cool seat".
 2. **Units:** families (`party_id`) are seated as one unit. A family bigger than a table is split across neighbouring tables, and so is a family containing a keep-apart pair.
-3. **Greedy start:** the hardest units go first (wheelchair → 80+ → 65+ → size). A unit that can't fit anywhere gets room made for it by moving smaller units elsewhere.
+3. **Greedy start:** the hardest units go first (wheelchair → elderly 80+ → senior citizens → size). A unit that can't fit anywhere gets room made for it by moving smaller units elsewhere.
 4. **Simulated annealing:** the search moves or swaps units, minimising `10 000 × hard violations + soft penalties`:
-   - heater-wish penalty = priority × (1 − warmth), with priority 3 for wheelchair users and 80+, 2 for 65+, 1 for others
+   - heater-wish penalty = priority × (1 − warmth), with priority 3 for wheelchair users and the elderly (80+), 2 for senior citizens (65–79), 1 for others
    - cool-spot penalty = warmth + (1 − coolness)
    - elderly guests in a draught or by the speakers, toddlers beside a heater, split families, friends apart
 5. **Repair mode:** starts from the previous plan and adds a penalty for every guest who moves.
@@ -80,9 +80,9 @@ For the public URL: push this repo to GitHub, then in the AWS Amplify console ch
 | `name` | Kamla Devi Sharma | required |
 | `party_id` | SHARMA-1 | people with the same id sit together |
 | `side` | bride / groom | |
-| `age` | 82 | |
+| `age_group` | senior citizen | toddler (under 5), child (5–12), teenager (13–19), adult (20–39), middle-aged (40–64), senior citizen (65–79), elderly (80+). Plurals and an exact age (e.g. `82`) also work; blank = adult |
 | `wheelchair` | yes / no | |
-| `heater` (or `climate`) | prefer / neutral / avoid (also warm / cool) | prefer = warm spot, avoid = cool spot; blank = prefer for 65+, otherwise neutral |
+| `heater` (or `climate`) | prefer / neutral / avoid (also warm / cool) | prefer = warm spot, avoid = cool spot; blank = prefer for senior citizens and the elderly, otherwise neutral |
 | `knows` | g012;g013 | ids or names, `;`-separated |
 | `keep_apart_from` | Suresh Mathur | ids or names, `;`-separated |
 

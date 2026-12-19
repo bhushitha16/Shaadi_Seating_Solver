@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
 import { guestsToCsv, parseGuestsCsv } from '../shared/csv';
-import { applyAutoZones, arrangeTables, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
+import { applyAutoZones, arrangeTables, deviceSpotFree, relocateDevices, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
 import {
   BESIDE_HEATER,
   COOL_THRESHOLD,
@@ -32,7 +32,7 @@ describe('sample wedding', () => {
     expect(sample.tables).toHaveLength(42);
     expect(sample.devices).toHaveLength(6);
     expect(g.filter((x) => x.wheelchair)).toHaveLength(6);
-    expect(g.filter((x) => (x.age ?? 0) >= 65).length).toBeGreaterThanOrEqual(52);
+    expect(g.filter((x) => x.ageGroup === 'senior' || x.ageGroup === 'elderly').length).toBeGreaterThanOrEqual(52);
     const wanted = g.filter((x) => x.heater === 'prefer').length;
     const warmSeats = sample.tables.filter((t) => tableWarmth(t, sample.devices) >= 0.5).reduce((s, t) => s + t.capacity, 0);
     expect(wanted).toBeGreaterThan(warmSeats); // demand for warmth deliberately exceeds supply
@@ -78,14 +78,14 @@ describe('solve', () => {
   });
 
   it('gives every 80+ guest who wants a heater a warm table', () => {
-    for (const g of sample.guests.filter((x) => (x.age ?? 0) >= 80 && x.heater === 'prefer')) {
+    for (const g of sample.guests.filter((x) => x.ageGroup === 'elderly' && x.heater === 'prefer')) {
       const t = sample.tables.find((x) => x.id === tableOf(g.id))!;
       expect(tableWarmth(t, sample.devices)).toBeGreaterThanOrEqual(0.5);
     }
   });
 
   it('keeps toddlers off tables right beside a heater', () => {
-    for (const g of sample.guests.filter((x) => x.child && (x.age ?? 99) < 5)) {
+    for (const g of sample.guests.filter((x) => x.ageGroup === 'toddler')) {
       const t = sample.tables.find((x) => x.id === tableOf(g.id))!;
       expect(tableWarmth(t, sample.devices)).toBeLessThan(BESIDE_HEATER);
     }
@@ -184,6 +184,14 @@ describe('csv', () => {
     expect(p.guests).toHaveLength(2);
     expect(p.guests[0].heater).toBe('prefer');
     expect(p.guests[1].heater).toBe('neutral');
+    expect(p.guests.map((g) => g.ageGroup)).toEqual(['elderly', 'adult']);
+  });
+
+  it('reads age groups written as words', () => {
+    const p = parseGuestsCsv('name,age_group\nA,Senior citizens\nB,kids\nC,Teenager\nD,mid aged adults\nE,toddler\nF,\nG,martian\n');
+    expect(p.guests.map((g) => g.ageGroup)).toEqual(['senior', 'child', 'teen', 'middle', 'toddler', 'adult', 'adult']);
+    expect(p.guests[0].heater).toBe('prefer');
+    expect(p.warnings).toHaveLength(1);
   });
 });
 
@@ -292,5 +300,40 @@ describe('auto-arrange rules', () => {
     const stage = L.features.find((f) => f.kind === 'stage')!;
     const avgDist = (ts: typeof few) => ts.reduce((s, t) => s + Math.abs(stage.x - t.x), 0) / ts.length;
     expect(avgDist(few)).toBeLessThan(avgDist(arrangeTables(L, 42, 10, 1, { accessibleTables: 0 })));
+  });
+});
+
+describe('heaters and coolers after auto-arrange', () => {
+  it('moves devices that end up under a table or on the ramp, leaves the rest alone', () => {
+    const L = shamianaLayout();
+    const tables = arrangeTables(L, 42, 10);
+    const devices = [
+      { id: 'onTable', kind: 'heater' as const, x: tables[5].x + 5, y: tables[5].y, radius: 140 },
+      { id: 'onRamp', kind: 'cooler' as const, x: 8, y: 300, radius: 120 },
+      { id: 'fine', kind: 'heater' as const, x: 0, y: 0, radius: 140 },
+    ];
+    // find a genuinely free spot for the "fine" one
+    outer: for (let x = 20; x < L.width; x += 10)
+      for (let y = 20; y < L.height; y += 10)
+        if (deviceSpotFree(x, y, tables, L)) {
+          devices[2].x = x;
+          devices[2].y = y;
+          break outer;
+        }
+    const { devices: out, moved } = relocateDevices(devices, tables, L);
+    expect(moved.sort()).toEqual(['onRamp', 'onTable']);
+    expect(out[2]).toEqual(devices[2]);
+    out.forEach((d, i) => expect(deviceSpotFree(d.x, d.y, tables, L, out.filter((_, k) => k !== i))).toBe(true));
+    // moved to somewhere close, not across the hall
+    expect(Math.hypot(out[0].x - devices[0].x, out[0].y - devices[0].y)).toBeLessThan(80);
+  });
+
+  it('every preset: re-arranging tables leaves no device in the way', () => {
+    for (const pr of PRESETS) {
+      const sample = makeSampleWedding();
+      const tables = arrangeTables(pr.layout, 42, 10);
+      const { devices } = relocateDevices(sample.devices, tables, pr.layout);
+      devices.forEach((d, i) => expect(deviceSpotFree(d.x, d.y, tables, pr.layout, devices.filter((_, k) => k !== i), 12)).toBe(true));
+    }
   });
 });

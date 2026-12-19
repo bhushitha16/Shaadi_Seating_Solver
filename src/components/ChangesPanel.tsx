@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
+import { AgeSelect, ageTag } from './AgeSelect';
 import { makeLateFamily } from '../../shared/sample';
-import type { Guest, HeaterPref, Side } from '../../shared/solver';
+import type { AgeGroup, Guest, HeaterPref, Side } from '../../shared/solver';
 import { nextGuestId, type Wedding } from '../store';
 
 interface Props {
@@ -16,12 +17,12 @@ interface Props {
 
 interface Row {
   name: string;
-  age: string;
+  ageGroup: AgeGroup;
   wheelchair: boolean;
   heater: HeaterPref;
 }
 
-const blank = (): Row => ({ name: '', age: '', wheelchair: false, heater: 'neutral' });
+const blank = (): Row => ({ name: '', ageGroup: 'adult', wheelchair: false, heater: 'neutral' });
 
 export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onRestoreGuest, onRemoveAdded, onRepair, onSelectGuest }: Props) {
   const [family, setFamily] = useState('');
@@ -46,15 +47,13 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
     const pid = `${(family.trim() || valid[0]?.name.split(' ').slice(-1)[0] || 'FAMILY').toUpperCase().replace(/\s+/g, '-')}-${start}`;
     onAddGuests(
       valid.map((r, i) => {
-        const age = r.age ? Number(r.age) : undefined;
         return {
           id: `g${String(start + i).padStart(3, '0')}`,
           name: r.name.trim(),
           partyId: pid,
           side,
-          age,
+          ageGroup: r.ageGroup,
           wheelchair: r.wheelchair,
-          child: (age ?? 99) < 13,
           heater: r.heater,
           knows: [],
         };
@@ -84,7 +83,7 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
                   <span className="clickable" onClick={() => onSelectGuest(g.id)}>
                     {g.name}
                     <span className="muted">
-                      {g.age !== undefined ? ` ${g.age}` : ''}
+                      {ageTag(g)}
                       {g.wheelchair ? ' ♿' : ''}
                     </span>
                   </span>
@@ -132,12 +131,10 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
         {rows.map((r, i) => (
           <div className="row gap member" key={i}>
             <input className="grow" placeholder="Name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} />
-            <input
-              className="age"
-              placeholder="Age"
-              inputMode="numeric"
-              value={r.age}
-              onChange={(e) => set(i, { age: e.target.value.replace(/\D/g, ''), heater: Number(e.target.value) >= 65 && r.heater === 'neutral' ? 'prefer' : r.heater })}
+            <AgeSelect
+              compact
+              value={r.ageGroup}
+              onChange={(a) => set(i, { ageGroup: a, heater: (a === 'senior' || a === 'elderly') && r.heater === 'neutral' ? 'prefer' : r.heater })}
             />
             <label className="check" title="Uses a wheelchair">
               <input type="checkbox" checked={r.wheelchair} onChange={(e) => set(i, { wheelchair: e.target.checked })} />♿

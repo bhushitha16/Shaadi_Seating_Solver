@@ -65,7 +65,7 @@ function tableScore(seated: Guest[], c: number): number {
   for (const g of seated) {
     if (g.heater === 'prefer' && c >= WARM_THRESHOLD) s++;
     else if (g.heater === 'avoid' && (c <= COOL_THRESHOLD || c < AVOID_OK)) s += c <= COOL_THRESHOLD ? 1.2 : 1;
-    if (g.child && (g.age ?? 99) < 5 && c >= BESIDE_HEATER) s -= 3;
+    if (g.ageGroup === 'toddler' && c >= BESIDE_HEATER) s -= 3;
   }
   return s;
 }

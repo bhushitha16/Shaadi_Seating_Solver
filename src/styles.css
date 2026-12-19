@@ -132,7 +132,7 @@ select.pref-avoid { background: #e9fbf3; border-color: #86efac; }
 .apart-list li { display: flex; justify-content: space-between; align-items: center; background: #fdecec; border-radius: 8px; padding: 4px 8px; margin-bottom: 4px; font-size: 13px; }
 
 /* ---- floor plan */
-.floorplan { display: block; min-width: 100%; height: auto; background: #fffdf9; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(80, 40, 10, 0.06); touch-action: none; user-select: none; }
+.floorplan { display: block; flex: none; margin: 0 auto; height: auto; background: #fffdf9; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 12px rgba(80, 40, 10, 0.06); touch-action: none; user-select: none; }
 .floorplan.placing, .floorplan.placing * { cursor: crosshair !important; }
 .venue-bg { fill: #fffdf9; }
 .walls { fill: none; stroke: #6b4f3a; stroke-width: 5; rx: 4; }

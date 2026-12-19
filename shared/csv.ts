@@ -1,6 +1,7 @@
 // Minimal CSV parsing/serialising for guest lists, tables and finished plans.
 
 import type { Guest, HeaterPref, Side, Table, Zone } from './solver/types';
+import { DEFAULT_AGE_GROUP, isElderly, parseAgeGroup } from './solver/warmth';
 
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = [];
@@ -43,7 +44,7 @@ export function toCsv(header: string[], rows: unknown[][]): string {
 
 const yes = (v: string | undefined) => /^(y|yes|true|1)$/i.test((v ?? '').trim());
 
-export const GUEST_HEADER = ['id', 'name', 'party_id', 'side', 'age', 'wheelchair', 'child', 'heater', 'knows', 'keep_apart_from'];
+export const GUEST_HEADER = ['id', 'name', 'party_id', 'side', 'age_group', 'wheelchair', 'heater', 'knows', 'keep_apart_from'];
 
 export interface ParsedGuests {
   guests: Guest[];
@@ -52,8 +53,9 @@ export interface ParsedGuests {
 }
 
 /**
- * Columns (case-insensitive, order doesn't matter): name (required), id, party_id, side, age,
- * wheelchair, child, heater (prefer/neutral/avoid; blank = prefer for 65+), knows (ids or names, `;`-separated),
+ * Columns (case-insensitive, order doesn't matter): name (required), id, party_id, side,
+ * age_group (toddler, child, teenager, adult, middle-aged, senior citizen, elderly 80+; an exact age also works),
+ * wheelchair, heater (prefer/neutral/avoid; blank = prefer for senior citizens), knows (ids or names, `;`-separated),
  * keep_apart_from (ids or names, `;`-separated).
  */
 export function parseGuestsCsv(text: string): ParsedGuests {
@@ -79,10 +81,11 @@ export function parseGuestsCsv(text: string): ParsedGuests {
   rows.slice(1).forEach((r, k) => {
     const name = (r[iName] ?? '').trim();
     if (!name) return;
-    const ageStr = get(r, 'age');
-    const age = ageStr ? Number(ageStr) : undefined;
-    if (ageStr && Number.isNaN(age)) warnings.push(`Row ${k + 2}: age "${ageStr}" isn't a number. Ignored.`);
-    const validAge = age !== undefined && !Number.isNaN(age) ? age : undefined;
+    const ageStr = get(r, 'age_group') || get(r, 'category') || get(r, 'age');
+    let ageGroup = parseAgeGroup(ageStr);
+    if (ageStr && !ageGroup) warnings.push(`Row ${k + 2}: age group "${ageStr}" not recognised. Using "Adult".`);
+    if (!ageGroup) ageGroup = yes(get(r, 'child')) ? 'child' : DEFAULT_AGE_GROUP;
+    const older = ageGroup === 'senior' || ageGroup === 'elderly';
     const sideRaw = get(r, 'side').toLowerCase();
     const side: Side = sideRaw.startsWith('g') ? 'groom' : 'bride';
     const heaterRaw = get(r, 'heater').toLowerCase();
@@ -90,17 +93,15 @@ export function parseGuestsCsv(text: string): ParsedGuests {
     if (heaterRaw.startsWith('p') || heaterRaw === 'yes' || heaterRaw === 'warm') heater = 'prefer';
     else if (heaterRaw.startsWith('a') || heaterRaw === 'no' || heaterRaw === 'cool') heater = 'avoid';
     else if (heaterRaw.startsWith('n')) heater = 'neutral';
-    else heater = (validAge ?? 0) >= 65 ? 'prefer' : 'neutral';
+    else heater = older ? 'prefer' : 'neutral';
     const id = get(r, 'id') || `g${String(guests.length + 1).padStart(3, '0')}`;
-    const childRaw = get(r, 'child');
     guests.push({
       id,
       name,
       partyId: get(r, 'party_id') || `P-${id}`,
       side,
-      age: validAge,
+      ageGroup,
       wheelchair: yes(get(r, 'wheelchair')),
-      child: childRaw ? yes(childRaw) : (validAge ?? 99) < 13,
       heater,
       knows: [],
     });
@@ -141,11 +142,10 @@ export function guestsToCsv(guests: Guest[], keepApart: [string, string][] = [])
       g.name,
       g.partyId,
       g.side,
-      g.age ?? '',
+      g.ageGroup,
       g.wheelchair ? 'yes' : 'no',
-      g.child ? 'yes' : 'no',
-      // blank = default (prefer for 65+), to show the default in the template
-      (g.age ?? 0) >= 65 && g.heater === 'prefer' ? '' : g.heater,
+      // blank = default (prefer for senior citizens), to show the default in the template
+      isElderly(g) && g.heater === 'prefer' ? '' : g.heater,
       g.knows.join(';'),
       (apart.get(g.id) ?? []).join(';'),
     ]),

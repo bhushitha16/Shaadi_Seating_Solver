@@ -11,7 +11,7 @@ Whoever got stuck with the seating chart: a wedding planner or a family member. 
 ## What we built
 - **Import a guest CSV** or load a 400-guest sample wedding with one click
 - **Place heaters on the floor plan.** Table warmth is computed from distance to the heaters, so moving a heater changes it.
-- **Heater preference per guest:** near, no preference, or away. Elders (65+) default to "near".
+- **Heater preference per guest:** near, no preference, or away. Each guest has an age group (toddler, child, teenager, adult, middle-aged, senior citizen, elderly 80+); senior citizens and the elderly default to "near".
 - **Solve:** zero hard-rule breaks (capacity with wheelchairs counted as 1.5 seats, accessible tables, keep-apart). Warm seats go first to wheelchair users and guests over 80, then over 65, then everyone else.
 - **Explanations** for every seat, plus a stats bar (e.g. "🔥 66/114 heater wishes met · 80 warm seats")
 - **Late RSVP → Repair:** seats the new family and moves only a handful of guests ("6 added · 5 moved · 395 unchanged")
@@ -21,7 +21,7 @@ Whoever got stuck with the seating chart: a wedding planner or a family member. 
 TODO: add 2–3 screenshots.
 
 ## How it works
-Families are grouped into units. The hardest units are seated first (wheelchair, 80+, 65+), and a unit that can't fit gets room made by moving smaller units elsewhere. Simulated annealing then moves and swaps units to minimise a weighted penalty: heater wishes weighted by priority, heater-avoiders kept cool, elders out of the draught, toddlers off the table beside a heater, families together. Repair mode starts from the previous plan and adds a cost for every guest moved.
+Families are grouped into units. The hardest units are seated first (wheelchair users, the elderly, senior citizens), and a unit that can't fit gets room made by moving smaller units elsewhere. Simulated annealing then moves and swaps units to minimise a weighted penalty: heater wishes weighted by priority, heater-avoiders kept cool, elders out of the draught, toddlers off the table beside a heater, families together. Repair mode starts from the previous plan and adds a cost for every guest moved.
 
 ## Where AWS fits
 - **AWS Step Functions (Express):** the `SeatingSolver` state machine validates the guest list, then a **Map state runs 6 solver attempts in parallel** with different random starts and picks the best. If the input can't be seated (e.g. not enough accessible seats), a Choice state returns a clear explanation instead.

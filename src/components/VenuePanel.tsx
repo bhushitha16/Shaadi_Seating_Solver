@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { arrangeTables, fromMetres, placeHeaters, PRESETS, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../shared/layout';
+import { arrangeTables, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../shared/layout';
 import { makeDevices, makeTables } from '../../shared/sample';
 import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
@@ -33,6 +33,16 @@ export function VenuePanel(p: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const setLayout = (fn: (l: VenueLayout) => VenueLayout) => edit((x) => ({ layout: fn(x.layout) }));
+
+  /** Swap in new tables and move any heater/cooler that ends up underneath them or on a feature. */
+  const setTablesMovingDevices = (tables: Table[], done: string) => {
+    const { devices, moved } = relocateDevices(w.devices, tables, w.layout);
+    edit(() => ({ tables, devices }));
+    const nH = moved.filter((id) => devices.find((d) => d.id === id)?.kind === 'heater').length;
+    const nC = moved.length - nH;
+    const parts = [nH && `${nH} heater${nH > 1 ? 's' : ''}`, nC && `${nC} cooler${nC > 1 ? 's' : ''}`].filter(Boolean);
+    p.notify('info', parts.length ? `${done} Moved ${parts.join(' and ')} that ended up in the way.` : done);
+  };
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
 
@@ -132,21 +142,22 @@ export function VenuePanel(p: Props) {
           className="self-end"
           onClick={() => {
             const tables = arrangeTables(w.layout, count, seats);
-            if (tables.length < count) p.notify('warn', `Only ${tables.length} tables fit in this venue. Make it bigger or use fewer, larger tables.`);
-            edit(() => ({ tables }));
             p.clearSelection();
+            if (tables.length < count) {
+              edit(() => ({ tables, devices: relocateDevices(w.devices, tables, w.layout).devices }));
+              p.notify('warn', `Only ${tables.length} tables fit in this venue. Make it bigger or use fewer, larger tables.`);
+            } else setTablesMovingDevices(tables, `Arranged ${tables.length} tables.`);
           }}
         >
           Auto-arrange
         </button>
       </div>
-      <p className="hint">Auto-arrange lays tables out in an even grid around the stage, dance floor, buffet and pillars. Fine-tune by dragging.</p>
+      <p className="hint">Auto-arrange puts tables in front of the stage, keeps walkways by the ramp, entrance, dance floor and buffet clear, and moves any heater or cooler that ends up in the way. Fine-tune by dragging.</p>
       <button
         className="ghost"
         onClick={() => {
           const g = p.gridSize * UNITS_PER_METRE;
-          edit((x) => ({ tables: snapTablesToGrid(x.tables, g, x.layout) }));
-          p.notify('info', `Tables snapped onto the ${p.gridSize} m grid.`);
+          setTablesMovingDevices(snapTablesToGrid(w.tables, g, w.layout), `Tables snapped onto the ${p.gridSize} m grid.`);
         }}
       >
         ▦ Tidy tables onto the {p.gridSize} m grid

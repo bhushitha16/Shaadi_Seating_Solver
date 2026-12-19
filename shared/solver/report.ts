@@ -60,7 +60,7 @@ export function validate(input: SolveInput): Diagnostic[] {
     if (wanted > warmSeats) {
       d.push({
         level: 'info',
-        message: `${wanted} guests want to sit near a heater but there are only ${warmSeats} warm seats. Priority: wheelchair users and guests 80+, then 65+, then everyone else.`,
+        message: `${wanted} guests want to sit near a heater but there are only ${warmSeats} warm seats. Priority: wheelchair users and the elderly (80+), then senior citizens, then everyone else.`,
       });
     }
   }
@@ -165,7 +165,7 @@ export function buildReport(input: SolveInput, best: RunResult, runs?: RunResult
         const p = heaterPriority(g);
         r.push(
           p === 1
-            ? '🥶 Wanted a warm spot, but warm seats went first to wheelchair users and elders (80+, then 65+)'
+            ? '🥶 Wanted a warm spot, but warm seats went first to wheelchair users, the elderly (80+) and senior citizens'
             : '🥶 Wanted a warm spot, but there weren\'t enough warm seats even for priority guests. Consider adding a heater.',
         );
       }

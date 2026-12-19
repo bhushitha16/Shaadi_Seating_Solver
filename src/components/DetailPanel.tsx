@@ -1,4 +1,5 @@
-import { climateLabel, climateText, seatUnits, tableClimate, type HeaterPref } from '../../shared/solver';
+import { ageRank, climateLabel, climateText, seatUnits, tableClimate, type AgeGroup, type HeaterPref } from '../../shared/solver';
+import { AgeSelect, ageTag } from './AgeSelect';
 import type { Wedding } from '../store';
 import { seatColor } from './FloorPlan';
 import { HEATER_LABEL } from './GuestsPanel';
@@ -9,6 +10,7 @@ interface Props {
   selectedGuest?: string;
   onSelectGuest: (id: string) => void;
   onSetHeater: (id: string, pref: HeaterPref) => void;
+  onSetAgeGroup: (id: string, a: AgeGroup) => void;
   onRemoveGuest: (id: string) => void;
   /** only the Late RSVPs tab can cancel guests */
   allowRemove: boolean;
@@ -25,7 +27,7 @@ export function DetailPanel(p: Props) {
   if (!guest && !table) {
     const missedWarm = w.plan ? w.guests.filter((g) => g.heater === 'prefer' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('🥶'))) : [];
     const missedCool = w.plan ? w.guests.filter((g) => g.heater === 'avoid' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('Wanted a cool spot, but'))) : [];
-    missedWarm.sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
+    missedWarm.sort((a, b) => ageRank(b) - ageRank(a));
     return (
       <div className="panel detail empty">
         <h3>Click a seat or table</h3>
@@ -45,7 +47,7 @@ export function DetailPanel(p: Props) {
                       <span className="dot" style={{ background: '#2563eb' }} />
                       {g.name}
                       <span className="muted">
-                        {g.age !== undefined ? ` ${g.age}` : ''}
+                        {ageTag(g)}
                         {g.wheelchair ? ' ♿' : ''}
                       </span>
                     </li>
@@ -72,13 +74,17 @@ export function DetailPanel(p: Props) {
           <h2>
             {guest.name}
             <span className="muted">
-              {guest.age !== undefined ? `, ${guest.age}` : ''}
+              {ageTag(guest)}
               {guest.wheelchair ? ' ♿' : ''}
             </span>
           </h2>
           <div className="muted tiny">
             {guest.partyId} · {guest.side === 'bride' ? "Bride's side" : "Groom's side"}
           </div>
+          <label className="field inline">
+            Age group
+            <AgeSelect value={guest.ageGroup} onChange={(a) => p.onSetAgeGroup(guest.id, a)} />
+          </label>
           <label className="field inline">
             Climate
             <select value={guest.heater} onChange={(e) => p.onSetHeater(guest.id, e.target.value as HeaterPref)}>
@@ -121,7 +127,7 @@ export function DetailPanel(p: Props) {
                 <span className="dot" style={{ background: seatColor(g, wv) }} />
                 {g.name}
                 <span className="muted">
-                  {g.age !== undefined ? ` ${g.age}` : ''}
+                  {ageTag(g)}
                   {g.wheelchair ? ' ♿' : ''}
                 </span>
               </li>

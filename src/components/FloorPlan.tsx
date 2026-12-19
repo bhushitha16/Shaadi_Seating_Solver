@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../shared/layout';
 import type { GridSettings } from './CanvasToolbar';
-import { AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
+import { ageTag } from './AgeSelect';
+import { ageRank, AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
 import type { Wedding } from '../store';
 
 /** What a click on empty floor does. */
@@ -73,7 +74,7 @@ export function FloorPlan(p: Props) {
       const t = assignment[g.id];
       if (t && ids.has(t)) m.set(t, [...(m.get(t) ?? []), g]);
     }
-    for (const list of m.values()) list.sort((a, b) => a.partyId.localeCompare(b.partyId) || (b.age ?? 0) - (a.age ?? 0));
+    for (const list of m.values()) list.sort((a, b) => a.partyId.localeCompare(b.partyId) || ageRank(b) - ageRank(a));
     return m;
   }, [w.guests, w.tables, assignment]);
 
@@ -326,7 +327,7 @@ export function FloorPlan(p: Props) {
                     p.onSelectTable(t.id);
                   }}
                 >
-                  <title>{`${g.name}${g.age ? `, ${g.age}` : ''}${g.wheelchair ? ' ♿' : ''} · wants: ${g.heater === 'prefer' ? 'warm' : g.heater === 'avoid' ? 'cool' : 'any'}`}</title>
+                  <title>{`${g.name}${ageTag(g)}${g.wheelchair ? ' ♿' : ''} · wants: ${g.heater === 'prefer' ? 'warm' : g.heater === 'avoid' ? 'cool' : 'any'}`}</title>
                 </circle>
               );
             })}

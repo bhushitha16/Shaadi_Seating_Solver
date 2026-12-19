@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyAutoZones, shamianaLayout, type VenueLayout } from '../shared/layout';
 import { makeDevices, makeSampleWedding, makeTables } from '../shared/sample';
-import type { Constraints, Device, Guest, SolveOutput, Table } from '../shared/solver';
+import { ageGroupFromAge, type Constraints, type Device, type Guest, type SolveOutput, type Table } from '../shared/solver';
 
 export interface Wedding {
   name: string;
@@ -45,6 +45,14 @@ function migrate(raw: Record<string, unknown>): Wedding {
   delete w.heaters;
   if (!w.layout) w.layout = shamianaLayout();
   w.tables = applyAutoZones(w.tables ?? [], w.layout);
+  // older saves stored an exact age (and a child flag) instead of an age group
+  const toGroup = (g: Guest & { age?: number; child?: boolean }): Guest => {
+    if (g.ageGroup) return g;
+    const { age, child, ...rest } = g;
+    return { ...rest, ageGroup: age !== undefined ? ageGroupFromAge(age) : child ? 'child' : 'adult' };
+  };
+  w.guests = (w.guests ?? []).map(toGroup);
+  if (w.cancelled) w.cancelled = w.cancelled.map(toGroup);
   if (w.plan && !('coolSeats' in w.plan.stats)) (w.plan.stats as { coolSeats: number }).coolSeats = 0;
   return w;
 }
