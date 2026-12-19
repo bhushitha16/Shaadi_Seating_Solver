@@ -46,5 +46,5 @@ TODO: names and roles
 
 ## Links
 - Live app: TODO (Amplify URL)
-- Repo: TODO
+- Repo: https://github.com/bhushitha16/Shaadi_Seating_Solver
 - Demo video: TODO (YouTube, unlisted)

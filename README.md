@@ -4,6 +4,8 @@
 
 Built for WeMakeDevs × AWS Builder Center **Winter Hacks** (Dec 17–20, 2026).
 
+Repository: https://github.com/bhushitha16/Shaadi_Seating_Solver · Writeup: [docs/WRITEUP.md](docs/WRITEUP.md)
+
 Upload a guest list, draw your venue (or start from a preset), place heaters and coolers, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
 
 - gives **warm seats to the guests who asked for them**, oldest and most vulnerable first, and seats guests who asked for a **cool spot** away from heaters and next to coolers
