@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { planToCsv } from '../shared/csv';
-import { FEATURES } from '../shared/layout';
+import { FEATURES, nudgeDevice } from '../shared/layout';
 import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../shared/solver';
 import { cloudEnabled, solve } from './api';
 import { CanvasToolbar, Legend, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
@@ -116,7 +116,7 @@ export default function App() {
   const place = (t: Exclude<Tool, 'select'>, x: number, y: number) => {
     if (t === 'heater' || t === 'cooler') {
       const id = newId(t === 'heater' ? 'H' : 'C');
-      edit((wd) => ({ devices: [...wd.devices, { id, kind: t, x, y, radius: 150 }] }));
+      edit((wd) => ({ devices: nudgeDevice([...wd.devices, { id, kind: t, x, y, radius: 150 }], id, wd.tables, wd.layout) }));
       clearSelection();
       setSelDevice(id);
     } else if (t === 'table') {
@@ -446,6 +446,7 @@ export default function App() {
             }}
             onMoveTable={(id, x, y) => edit((wd) => ({ tables: wd.tables.map((t) => (t.id === id ? { ...t, x, y } : t)) }))}
             onMoveDevice={(id, x, y) => edit((wd) => ({ devices: wd.devices.map((d) => (d.id === id ? { ...d, x, y } : d)) }))}
+            onDropDevice={(id) => edit((wd) => ({ devices: nudgeDevice(wd.devices, id, wd.tables, wd.layout) }))}
             onMoveFeature={(id, patch) => edit((wd) => ({ layout: { ...wd.layout, features: wd.layout.features.map((f) => (f.id === id ? { ...f, ...patch } : f)) } }))}
             onPlace={place}
           />

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../shared/layout';
+import { deviceSpotFree, FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../shared/layout';
 import type { GridSettings } from './CanvasToolbar';
 import { ageTag } from './AgeSelect';
 import { ageRank, AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
@@ -27,6 +27,8 @@ interface Props {
   onSelectFeature: (id?: string) => void;
   onMoveTable: (id: string, x: number, y: number) => void;
   onMoveDevice: (id: string, x: number, y: number) => void;
+  /** a heater/cooler was let go: slide it off any table or feature it landed on */
+  onDropDevice: (id: string) => void;
   onMoveFeature: (id: string, patch: Partial<Feature>) => void;
   onPlace: (tool: Exclude<Tool, 'select'>, x: number, y: number) => void;
 }
@@ -125,10 +127,14 @@ export function FloorPlan(p: Props) {
       p.onMoveFeature(drag.id, { w: Math.max(10, snap(pt.x) - drag.fx), h: Math.max(10, snap(pt.y) - drag.fy) });
       return;
     }
+    if (drag.kind === 'device') {
+      // heaters and coolers move freely; the grid is for tables and venue features
+      p.onMoveDevice(drag.id, Math.round(pt.x - drag.ox), Math.round(pt.y - drag.oy));
+      return;
+    }
     const x = snap(pt.x - drag.ox);
     const y = snap(pt.y - drag.oy);
     if (drag.kind === 'table') p.onMoveTable(drag.id, x, y);
-    else if (drag.kind === 'device') p.onMoveDevice(drag.id, x, y);
     else {
       const f = w.layout.features.find((ff) => ff.id === drag.id);
       if (f) p.onMoveFeature(drag.id, { x: Math.max(0, Math.min(VW - f.w, x)), y: Math.max(0, Math.min(VH - f.h, y)) });
@@ -141,13 +147,15 @@ export function FloorPlan(p: Props) {
       else if (drag.kind === 'device') p.onSelectDevice(drag.id);
       else if (drag.kind === 'feature') p.onSelectFeature(drag.id);
     }
+    if (drag?.moved && drag.kind === 'device') p.onDropDevice(drag.id);
     setDrag(null);
   };
 
   const onBackgroundClick = (e: React.MouseEvent) => {
     if (tool !== 'select') {
       const pt = toSvg(e);
-      p.onPlace(tool, snap(pt.x), snap(pt.y));
+      if (tool === 'heater' || tool === 'cooler') p.onPlace(tool, Math.round(pt.x), Math.round(pt.y));
+      else p.onPlace(tool, snap(pt.x), snap(pt.y));
     } else {
       p.onSelectTable(undefined);
       p.onSelectGuest(undefined);
@@ -337,7 +345,9 @@ export function FloorPlan(p: Props) {
 
       {/* Heaters & coolers */}
       {w.devices.map((d) => (
-        <g key={d.id} className={`device device-${d.kind} ${p.selectedDevice === d.id ? 'selected' : ''}`} transform={`translate(${d.x},${d.y})`} onPointerDown={(e) => startDrag(e, 'device', d.id, d.x, d.y)}>
+        <g
+          key={d.id}
+          className={`device device-${d.kind} ${p.selectedDevice === d.id ? 'selected' : ''} ${drag?.kind === 'device' && drag.id === d.id && !deviceSpotFree(d.x, d.y, w.tables, w.layout, w.devices.filter((o) => o.id !== d.id)) ? 'blocked' : ''}`} transform={`translate(${d.x},${d.y})`} onPointerDown={(e) => startDrag(e, 'device', d.id, d.x, d.y)}>
           <circle r="14" className="device-base" />
           <text textAnchor="middle" y="6" fontSize="16">
             {d.kind === 'heater' ? '🔥' : '❄️'}

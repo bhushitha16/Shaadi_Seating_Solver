@@ -150,28 +150,6 @@ export function canPlaceTable(x: number, y: number, layout: VenueLayout): boolea
   return true;
 }
 
-/** A row of spots alongside each ramp, just outside its wheelchair path, so some tables are always accessible. */
-function rampSpots(layout: VenueLayout, spacing: number): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = [];
-  const offset = TABLE_CLEARANCE + KEEP_CLEAR.ramp + 10;
-  // extend past the ramp's ends while still within accessible reach
-  const reach = FEATURES.ramp.reach ?? 150;
-  const extend = Math.floor(Math.sqrt(Math.max(0, reach * reach - offset * offset))) - 5;
-  for (const r of layout.features.filter((f) => f.kind === 'ramp')) {
-    const vertical = r.h >= r.w;
-    if (vertical) {
-      const right = r.x + r.w / 2 < layout.width / 2;
-      const x = right ? r.x + r.w + offset : r.x - offset;
-      for (let y = r.y - extend; y <= r.y + r.h + extend; y += spacing) out.push({ x, y });
-    } else {
-      const below = r.y + r.h / 2 < layout.height / 2;
-      const y = below ? r.y + r.h + offset : r.y - offset;
-      for (let x = r.x - extend; x <= r.x + r.w + extend; x += spacing) out.push({ x, y });
-    }
-  }
-  return out.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
-}
-
 export interface ArrangeOptions {
   /** how many tables to place along ramps first (default 6) */
   accessibleTables?: number;
@@ -179,51 +157,100 @@ export interface ArrangeOptions {
 
 /**
  * Lay out `count` round tables:
- *  1. a row of accessible tables beside the ramp(s);
- *  2. the rest on an even grid, only in front of the stage, keeping walkways clear
- *     (ramp path, entrance walkway, around the dance floor/buffet/pillars);
- *  3. when there are more spots than tables, fill from the front: clear view of the stage first, then closest.
+ *  1. an even grid whose first row starts right in front of the stage (keeping a small gap) and whose columns
+ *     line up with the ramp, so the ramp-side column is accessible and there's no dead space beside it;
+ *  2. only in front of the stage, keeping walkways clear (ramp path, entrance, around the dance floor/buffet/pillars);
+ *  3. fill from the front: the accessible tables by the ramp first, then the clearest view and the
+ *     shallowest rows, so empty space ends up at the back rather than by the stage.
  * Returns fewer tables than asked if they don't fit. Tables are numbered front-to-back, left-to-right.
  */
 export function arrangeTables(layout: VenueLayout, count: number, capacity: number, startNumber = 1, opts: ArrangeOptions = {}): Table[] {
   const minSpacing = 2 * TABLE_CLEARANCE; // ~1.9 m centre to centre: seat rings just clear each other
+  const m = TABLE_CLEARANCE + 6;
   const stage = layout.features.find((f) => f.kind === 'stage');
-  const facing = stage ? stageFacing(stage, layout) : undefined;
-  const front = stage && facing ? stageFront(stage, facing) : { x: layout.width / 2, y: 0 };
-  const score = (x: number, y: number) => (hasStageView(x, y, layout) ? 0 : 100_000) + Math.hypot(x - front.x, y - front.y);
+  const facing: Facing = stage ? stageFacing(stage, layout) : 'down';
+  const front = stage ? stageFront(stage, facing) : { x: layout.width / 2, y: 0 };
+  const across = facing === 'up' || facing === 'down'; // rows run left-right
+  const lateralLen = across ? layout.width : layout.height;
+  const centre = across ? front.x : front.y;
+  // depth = distance from the stage front into the room
+  const depthOf = (x: number, y: number) => (facing === 'down' ? y - front.y : facing === 'up' ? front.y - y : facing === 'right' ? x - front.x : front.x - x);
+  const toXY = (u: number, v: number) =>
+    facing === 'down' ? { x: u, y: front.y + v } : facing === 'up' ? { x: u, y: front.y - v } : facing === 'right' ? { x: front.x + v, y: u } : { x: front.x - v, y: u };
+  const maxDepth = (facing === 'down' ? layout.height - front.y : facing === 'up' ? front.y : facing === 'right' ? layout.width - front.x : front.x) - m;
+  const firstRow = stage ? TABLE_CLEARANCE + KEEP_CLEAR.stage : m - (facing === 'down' ? front.y : 0);
 
+  const score = (x: number, y: number) => (hasStageView(x, y, layout) ? 0 : 100_000) + depthOf(x, y) + 0.35 * Math.abs((across ? x : y) - centre);
   const wantAccessible = Math.min(count, opts.accessibleTables ?? 6);
-  let best: { x: number; y: number }[] = [];
+  const ramps = layout.features.filter((f) => f.kind === 'ramp');
+  const rampReach = FEATURES.ramp.reach ?? 150;
+  const nearRamp = (x: number, y: number) => ramps.some((r) => distToFeature(x, y, r) <= rampReach);
 
-  // Comfortable 2.5 m spacing first, tightening to the minimum only if the tables don't fit.
+  // lateral positions of a column hugging each ramp (just outside its wheelchair path)
+  const rampLanes: number[] = [];
+  const laneGap = TABLE_CLEARANCE + KEEP_CLEAR.ramp + 2;
+  for (const r of ramps) {
+    if (across) rampLanes.push(r.x + r.w + laneGap, r.x - laneGap);
+    else rampLanes.push(r.y + r.h + laneGap, r.y - laneGap);
+  }
+
+  type P = { x: number; y: number };
+  // every free spot within reach of a ramp, best first (fallback when the grid doesn't give enough)
+  const fineRampSpots: P[] = [];
+  for (const r of ramps)
+    for (let x = Math.max(m, r.x - rampReach); x <= Math.min(layout.width - m, r.x + r.w + rampReach); x += 8)
+      for (let y = Math.max(m, r.y - rampReach); y <= Math.min(layout.height - m, r.y + r.h + rampReach); y += 8)
+        if (nearRamp(x, y) && canPlaceTable(x, y, layout)) fineRampSpots.push({ x, y });
+  fineRampSpots.sort((a, b) => score(a.x, a.y) - score(b.x, b.y));
+  const layoutFor = (s: number, offset: number, rowShift: number): P[] => {
+    const spots: P[] = [];
+    for (let v = firstRow + rowShift; v <= maxDepth; v += s)
+      for (let u = m + offset; u <= lateralLen - m; u += s) {
+        const p = toXY(Math.round(u), Math.round(v));
+        if (canPlaceTable(p.x, p.y, layout)) spots.push(p);
+      }
+    // accessible tables first, then fill from the front
+    const acc = spots.filter((p) => nearRamp(p.x, p.y)).sort((a, b) => score(a.x, a.y) - score(b.x, b.y));
+    let chosen = acc.slice(0, wantAccessible);
+    // not enough on the grid (short ramp, or one parallel to the stage): squeeze extra spots in beside it
+    if (chosen.length < wantAccessible) {
+      for (const q of fineRampSpots) {
+        if (chosen.length >= wantAccessible) break;
+        if (chosen.some((c) => Math.hypot(c.x - q.x, c.y - q.y) < minSpacing)) continue;
+        chosen.push(q);
+      }
+    }
+    const rest = spots
+      .filter((p) => !chosen.includes(p) && !chosen.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < minSpacing))
+      .sort((a, b) => score(a.x, a.y) - score(b.x, b.y));
+    chosen = [...chosen, ...rest.slice(0, Math.max(0, count - chosen.length))];
+    return chosen;
+  };
+  const cost = (ps: P[]) =>
+    (count - Math.min(count, ps.length)) * 1e7 +
+    Math.max(0, wantAccessible - ps.filter((p) => nearRamp(p.x, p.y)).length) * 1e5 +
+    ps.reduce((t, p) => t + score(p.x, p.y), 0);
+
+  let best: P[] = [];
+  // Comfortable ~2.3 m spacing first, tightening to the minimum only if the tables don't fit.
   const spacings: number[] = [];
-  for (let s = 125; s > minSpacing; s -= 3) spacings.push(s);
+  for (let s = 115; s > minSpacing; s -= 3) spacings.push(s);
   spacings.push(minSpacing);
   for (const s of spacings) {
-    // 1. accessible row along ramps
-    const chosen: { x: number; y: number }[] = [];
-    for (const p of rampSpots(layout, Math.max(minSpacing, s * 0.9))) {
-      if (chosen.length >= wantAccessible) break;
-      if (!canPlaceTable(p.x, p.y, layout)) continue;
-      if (chosen.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minSpacing)) continue;
-      chosen.push(p);
-    }
-    // 2. grid, anchored so rows line up parallel to the stage front
-    const m = TABLE_CLEARANCE + 6;
-    const spots: { x: number; y: number }[] = [];
-    for (let y = m; y <= layout.height - m; y += s)
-      for (let x = m; x <= layout.width - m; x += s) {
-        const px = Math.round(x);
-        const py = Math.round(y);
-        if (!canPlaceTable(px, py, layout)) continue;
-        if (chosen.some((q) => Math.hypot(q.x - px, q.y - py) < minSpacing)) continue;
-        spots.push({ x: px, y: py });
+    const mod = (a: number) => ((a % s) + s) % s;
+    const offsets = new Set<number>([mod(centre - m), ...rampLanes.map((l) => mod(l - m))].map(Math.round));
+    for (let k = 0; k < 6; k++) offsets.add(Math.round((s * k) / 6));
+    let bestHere: P[] = [];
+    for (const o of offsets)
+      for (const rs of [0, Math.round(s / 3)]) {
+        const ps = layoutFor(s, o, rs);
+        if (!bestHere.length || cost(ps) < cost(bestHere)) bestHere = ps;
       }
-    // 3. fill from the front
-    spots.sort((a, b) => score(a.x, a.y) - score(b.x, b.y));
-    const all = [...chosen, ...spots.slice(0, Math.max(0, count - chosen.length))];
-    if (all.length > best.length) best = all;
-    if (all.length >= count) break;
+    if (bestHere.length > best.length) best = bestHere;
+    if (bestHere.length >= count) {
+      best = bestHere;
+      break;
+    }
   }
 
   // number front-to-back, then left-to-right (relative to the stage)
@@ -317,38 +344,52 @@ export function deviceSpotFree(x: number, y: number, tables: Pick<Table, 'x' | '
   return !others.some((o) => Math.hypot(o.x - x, o.y - y) < DEVICE_GAP);
 }
 
+/** Nearest spot to (x, y) where a heater/cooler is clear of everything; squeezes a little if the hall is packed. */
+export function nearestFreeDeviceSpot(x: number, y: number, tables: Pick<Table, 'x' | 'y'>[], layout: VenueLayout, others: Pick<Device, 'x' | 'y'>[] = []): { x: number; y: number } | undefined {
+  const step = 6;
+  for (const slack of [0, 6, 12]) {
+    if (deviceSpotFree(x, y, tables, layout, others, slack)) return { x, y };
+    let best: { x: number; y: number } | undefined;
+    let bestD = Infinity;
+    for (let r = 1; r * step < Math.max(layout.width, layout.height) && !best; r++) {
+      for (let dx = -r; dx <= r; dx++)
+        for (let dy = -r; dy <= r; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const nx = Math.round(x + dx * step);
+          const ny = Math.round(y + dy * step);
+          if (!deviceSpotFree(nx, ny, tables, layout, others, slack)) continue;
+          const dist = Math.hypot(nx - x, ny - y);
+          if (dist < bestD) (bestD = dist), (best = { x: nx, y: ny });
+        }
+    }
+    if (best) return best;
+  }
+  return undefined;
+}
+
+/** Slide one heater/cooler to the nearest free spot if it was dropped on a table, a feature or another device. */
+export function nudgeDevice(devices: Device[], id: string, tables: Pick<Table, 'x' | 'y'>[], layout: VenueLayout): Device[] {
+  const d = devices.find((x) => x.id === id);
+  if (!d) return devices;
+  const spot = nearestFreeDeviceSpot(d.x, d.y, tables, layout, devices.filter((x) => x.id !== id));
+  if (!spot || (spot.x === d.x && spot.y === d.y)) return devices;
+  return devices.map((x) => (x.id === id ? { ...x, ...spot } : x));
+}
+
 /**
  * After the tables or the venue change, move any heater/cooler that now sits on a table, a ramp,
  * the stage or another feature to the nearest free spot. Devices that aren't in the way stay put.
  */
 export function relocateDevices(devices: Device[], tables: Pick<Table, 'x' | 'y'>[], layout: VenueLayout): { devices: Device[]; moved: string[] } {
   const moved: string[] = [];
-  const placed: Device[] = [];
   // devices that are already fine keep their spot (and block it for the others)
   const fine = new Set(devices.filter((d, i) => deviceSpotFree(d.x, d.y, tables, layout, devices.filter((_, k) => k < i))).map((d) => d.id));
-  for (const d of devices) if (fine.has(d.id)) placed.push(d);
-  const step = 8;
+  const placed: Device[] = devices.filter((d) => fine.has(d.id));
   const out = devices.map((d) => {
     if (fine.has(d.id)) return d;
-    let best: { x: number; y: number } | undefined;
-    // try strict clearance first; squeeze a little if the hall is packed
-    for (const slack of [0, 6, 12]) {
-      let bestD = Infinity;
-      for (let r = 1; r * step < Math.max(layout.width, layout.height) && !best; r++) {
-        for (let dx = -r; dx <= r; dx++)
-          for (let dy = -r; dy <= r; dy++) {
-            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-            const x = Math.round(d.x + dx * step);
-            const y = Math.round(d.y + dy * step);
-            if (!deviceSpotFree(x, y, tables, layout, placed, slack)) continue;
-            const dist = Math.hypot(x - d.x, y - d.y);
-            if (dist < bestD) (bestD = dist), (best = { x, y });
-          }
-      }
-      if (best) break;
-    }
-    const nd = best ? { ...d, ...best } : d;
-    if (best) moved.push(d.id);
+    const spot = nearestFreeDeviceSpot(d.x, d.y, tables, layout, placed);
+    const nd = spot ? { ...d, ...spot } : d;
+    if (spot) moved.push(d.id);
     placed.push(nd);
     return nd;
   });

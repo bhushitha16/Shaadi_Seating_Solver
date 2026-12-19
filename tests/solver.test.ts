@@ -337,3 +337,16 @@ describe('heaters and coolers after auto-arrange', () => {
     }
   });
 });
+
+describe('auto-arrange packs towards the stage', () => {
+  it('the row in front of the stage is as close as the walkway allows, and empty space ends up at the back', () => {
+    const L = shamianaLayout();
+    const stage = L.features.find((f) => f.kind === 'stage')!;
+    const tables = arrangeTables(L, 20, 10);
+    const stageBottom = stage.y + stage.h;
+    const firstRow = Math.min(...tables.filter((t) => t.x > stage.x && t.x < stage.x + stage.w).map((t) => t.y - stageBottom));
+    expect(firstRow).toBeLessThanOrEqual(48 + KEEP_CLEAR.stage + 2);
+    // apart from the wheelchair tables along the ramp, nothing in the back third when only 20 tables are needed
+    expect(tables.filter((t) => !t.zones.includes('accessible')).every((t) => t.y < L.height * 0.7)).toBe(true);
+  });
+});

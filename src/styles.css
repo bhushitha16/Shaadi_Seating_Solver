@@ -299,3 +299,4 @@ kbd { font-family: inherit; font-size: 11px; background: #fff; border: 1px solid
 .clickable:hover { text-decoration: underline; }
 .struck { text-decoration: line-through; color: var(--muted); }
 button.danger-solid { background: var(--bad); color: #fff; border-color: var(--bad); }
+.device.blocked .device-base { stroke: var(--bad); stroke-width: 3; fill: #fde2e2; }
