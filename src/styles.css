@@ -70,11 +70,12 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid var(--marig
 .menu-body button { text-align: left; }
 
 /* ---- stats */
-.statsbar { display: flex; gap: 10px; padding: 10px 18px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: center; min-height: 64px; }
-.stat { padding: 6px 14px; border-left: 3px solid var(--line); background: #fffaf5; border-radius: 0 10px 10px 0; min-width: 120px; }
+.statsbar { display: flex; gap: 8px; padding: 6px 18px; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; align-items: stretch; }
+.stat { flex: 1 1 0; display: flex; align-items: center; gap: 10px; padding: 4px 12px; border-left: 3px solid var(--line); background: #fffaf5; border-radius: 0 8px 8px 0; min-width: 170px; }
+.stat-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .stat.good { border-color: var(--good); }
 .stat.bad { border-color: var(--bad); }
-.stat-value { font-size: 20px; font-weight: 700; }
+.stat-value { font-size: 18px; font-weight: 700; white-space: nowrap; }
 .stat.good .stat-value { color: var(--good); }
 .stat.bad .stat-value { color: var(--bad); }
 .stat-label { font-size: 12px; color: var(--muted); }
