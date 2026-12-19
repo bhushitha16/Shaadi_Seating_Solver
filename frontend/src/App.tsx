@@ -71,7 +71,7 @@ export default function App() {
     try {
       const snapshotVersion = w.version;
       const { output, fallbackReason } = await solve(toInput(w, mode), useCloud);
-      setWedding((cur) => ({ ...cur, plan: output, planVersion: snapshotVersion }));
+      setWedding((cur) => ({ ...cur, plan: output, planVersion: snapshotVersion, repairNoticeClosed: undefined }));
       if (fallbackReason) notify('warn', `AWS solve failed (${fallbackReason}). The plan was generated in the browser.`);
       else if (output.diagnostics.some((d) => d.level === 'error')) notify('error', 'A plan could not be generated. See the issues listed above the floor plan.');
       else if (mode === 'REPAIR' && output.diff)
@@ -264,12 +264,14 @@ export default function App() {
         )}
       </section>
 
-      {moved && !stale && (
+      {moved && !stale && w.repairNoticeClosed !== w.planVersion && (
         <div className="banner diff">
           <span>
             Repair complete: <b>{moved.added.length}</b> added, <b>{moved.moved.length}</b> moved, <b>{moved.removed.length}</b> removed, <b>{moved.unchanged}</b> unchanged.
-            
           </span>
+          <button className="icon dismiss" onClick={() => setWedding((x) => ({ ...x, repairNoticeClosed: x.planVersion }))} aria-label="Dismiss">
+            ✕
+          </button>
         </div>
       )}
       {plan?.diagnostics

@@ -16,6 +16,8 @@ export interface Wedding {
   /** bumps on every change to guests/tables/devices/layout/constraints; compared with planVersion */
   version: number;
   planVersion?: number;
+  /** planVersion whose repair summary banner was closed */
+  repairNoticeClosed?: number;
 }
 
 const KEY = 'shaadi-seating-solver:v2';
