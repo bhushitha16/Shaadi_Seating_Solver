@@ -19,6 +19,10 @@ interface Props {
   setZoom: (z: number) => void;
   showGlow: boolean;
   setShowGlow: (v: boolean) => void;
+  leftOpen: boolean;
+  rightOpen: boolean;
+  toggleLeft: () => void;
+  toggleRight: () => void;
 }
 
 const FEATURE_ORDER: FeatureKind[] = ['stage', 'entrance', 'ramp', 'dance_floor', 'buffet', 'pillar'];
@@ -34,6 +38,12 @@ export function CanvasToolbar(p: Props) {
 
   return (
     <div className="canvas-toolbar" role="toolbar" aria-label="Floor plan tools">
+      <div className="tb-group">
+        <button className={`tb ${p.leftOpen ? 'on' : ''}`} onClick={p.toggleLeft} title={p.leftOpen ? 'Hide side panel' : 'Show side panel'} aria-pressed={p.leftOpen}>
+          <span className="tb-icon">◧</span>
+          <span className="tb-label">Panel</span>
+        </button>
+      </div>
       {!p.editing && <span className="tb-note">Layout is locked. Edit it on the Venue tab.</span>}
       {p.editing && (
       <div className="tb-group">
@@ -83,6 +93,10 @@ export function CanvasToolbar(p: Props) {
       </div>
 
       <div className="tb-group zoom">
+        <button className={`tb ${p.rightOpen ? 'on' : ''}`} onClick={p.toggleRight} title={p.rightOpen ? 'Hide details' : 'Show details'} aria-pressed={p.rightOpen}>
+          <span className="tb-icon">◨</span>
+          <span className="tb-label">Details</span>
+        </button>
         <button className="tb" onClick={() => p.setZoom(Math.max(0.6, Math.round((p.zoom - 0.2) * 10) / 10))} title="Zoom out" aria-label="Zoom out">
           −
         </button>

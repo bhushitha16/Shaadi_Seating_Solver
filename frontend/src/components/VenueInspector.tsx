@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { FEATURES, fromMetres, toMetres, type VenueLayout } from '../../../shared/layout';
 import { climateLabel, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type Device, type Table, type Zone } from '../../../shared/solver';
 import type { Wedding } from '../store';
@@ -25,7 +26,15 @@ export function VenueInspector(p: Props) {
   const feature = w.layout.features.find((f) => f.id === p.selectedFeature);
 
   const setLayout = (fn: (l: VenueLayout) => VenueLayout) => edit((x) => ({ layout: fn(x.layout) }));
-  const setDevice = (id: string, patch: Partial<Device>) => edit((x) => ({ devices: x.devices.map((d) => (d.id === id ? { ...d, ...patch } : d)) }));
+  // when ticked, changes to the selected heater/cooler apply to every unit of the same kind
+  const [applyAll, setApplyAll] = useState(false);
+  const sameKind = device ? w.devices.filter((d) => d.kind === device.kind) : [];
+  const kindName = device?.kind === 'cooler' ? 'coolers' : 'heaters';
+  const setDevices = (patch: Partial<Device>) => {
+    if (!device) return;
+    const ids = new Set(applyAll ? sameKind.map((d) => d.id) : [device.id]);
+    edit((x) => ({ devices: x.devices.map((d) => (ids.has(d.id) ? { ...d, ...patch } : d)) }));
+  };
   const setTable = (id: string, patch: Partial<Table>) => edit((x) => ({ tables: x.tables.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
 
   if (!device && !table && !feature) {
@@ -94,18 +103,35 @@ export function VenueInspector(p: Props) {
           <h3>{device.kind === 'heater' ? 'Heater' : 'Cooler'}</h3>
           <label className="field">
             Reach: {toMetres(device.radius)} m
-            <input type="range" min={60} max={300} step={10} value={device.radius} onChange={(e) => setDevice(device.id, { radius: Number(e.target.value) })} />
+            <input type="range" min={60} max={300} step={10} value={device.radius} onChange={(e) => setDevices({ radius: Number(e.target.value) })} />
           </label>
+          {sameKind.length > 1 && (
+            <>
+              <label className="check apply-all">
+                <input type="checkbox" checked={applyAll} onChange={(e) => setApplyAll(e.target.checked)} /> Apply changes to all {kindName} ({sameKind.length})
+              </label>
+              {!applyAll && sameKind.some((d) => d.radius !== device.radius) && (
+                <button className="linkish small-gap" onClick={() => edit((x) => ({ devices: x.devices.map((d) => (d.kind === device.kind ? { ...d, radius: device.radius } : d)) }))}>
+                  Use this reach for all {kindName}
+                </button>
+              )}
+            </>
+          )}
           <div className="row gap">
-            <button onClick={() => setDevice(device.id, { kind: device.kind === 'heater' ? 'cooler' : 'heater' })}>Switch to {device.kind === 'heater' ? 'cooler' : 'heater'}</button>
+            <button onClick={() => setDevices({ kind: device.kind === 'heater' ? 'cooler' : 'heater' })}>
+              Switch {applyAll && sameKind.length > 1 ? `all to ${device.kind === 'heater' ? 'coolers' : 'heaters'}` : `to ${device.kind === 'heater' ? 'cooler' : 'heater'}`}
+            </button>
             <button
               className="danger"
               onClick={() => {
-                edit((x) => ({ devices: x.devices.filter((d) => d.id !== device.id) }));
+                if (applyAll && sameKind.length > 1) {
+                  if (!confirm(`Remove all ${sameKind.length} ${kindName}?`)) return;
+                  edit((x) => ({ devices: x.devices.filter((d) => d.kind !== device.kind) }));
+                } else edit((x) => ({ devices: x.devices.filter((d) => d.id !== device.id) }));
                 p.clearSelection();
               }}
             >
-              Remove
+              {applyAll && sameKind.length > 1 ? `Remove all ${kindName}` : 'Remove'}
             </button>
           </div>
         </div>

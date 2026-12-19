@@ -23,6 +23,10 @@ interface Props {
   zoom: number;
   /** dark theme: use darker table colours */
   dark?: boolean;
+  /** space available for the plan (px); at 100% zoom the plan fits inside it */
+  fit?: { w: number; h: number };
+  /** static copy for printing: no animation, no selection */
+  printMode?: boolean;
   onSelectTable: (id?: string) => void;
   onSelectGuest: (id?: string) => void;
   onSelectDevice: (id?: string) => void;
@@ -47,7 +51,7 @@ export function seatColor(g: Guest, climate: number): string {
 
 /** cool blue ← slate → warm amber */
 function tableFill(c: number, dark = false): string {
-  const mid = dark ? [58, 52, 50] : [226, 232, 240];
+  const mid = dark ? [40, 40, 40] : [226, 232, 240];
   const end = c >= 0 ? (dark ? [176, 92, 30] : [253, 186, 116]) : dark ? [20, 96, 140] : [147, 210, 245];
   const k = Math.abs(c);
   return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
@@ -170,9 +174,9 @@ export function FloorPlan(p: Props) {
   return (
     <svg
       ref={svg}
-      className={`floorplan ${tool === 'select' ? '' : 'placing'} ${p.editable ? 'editable' : 'locked'}`}
+      className={`floorplan ${tool === 'select' ? '' : 'placing'} ${p.editable ? 'editable' : 'locked'} ${p.printMode ? 'print-mode' : ''}`}
       viewBox={`${-pad} ${-pad} ${VW + pad + 8} ${VH + pad + 8}`}
-      style={{ width: `${p.zoom * 100}%` }}
+      style={{ width: p.fit ? `${Math.max(240, Math.min(p.fit.w, p.fit.h * ((VW + pad + 8) / (VH + pad + 8)))) * p.zoom}px` : `${p.zoom * 100}%` }}
       onPointerMove={onMove}
       onPointerUp={endDrag}
       onPointerLeave={endDrag}

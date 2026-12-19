@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { planToCsv } from '../../shared/csv';
 import { FEATURES, nudgeDevice } from '../../shared/layout';
-import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../../shared/solver';
+import { climateLabel, seatUnits, suggestDevice, tableClimate, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../../shared/solver';
 import { cloudEnabled, solve } from './api';
 import { CanvasToolbar, Legend, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
+import { ageTag } from './components/AgeSelect';
 import { ChangesPanel } from './components/ChangesPanel';
 import { DetailPanel } from './components/DetailPanel';
 import { FloorPlan, type Tool } from './components/FloorPlan';
@@ -54,11 +55,29 @@ export default function App() {
     localStorage.setItem('shaadi-seating-solver:grid', JSON.stringify(g));
   };
   const [zoom, setZoom] = useState(1);
+  // side panels can be collapsed to give the floor plan more room
+  const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem('shaadi-seating-solver:left') !== 'closed');
+  const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('shaadi-seating-solver:right') === 'open');
+  useEffect(() => localStorage.setItem('shaadi-seating-solver:left', leftOpen ? 'open' : 'closed'), [leftOpen]);
+  useEffect(() => localStorage.setItem('shaadi-seating-solver:right', rightOpen ? 'open' : 'closed'), [rightOpen]);
+  // the plan fills whatever space is left
+  const planBox = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ w: number; h: number } | undefined>();
+  useEffect(() => {
+    const el = planBox.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => setFit({ w: Math.floor(e.contentRect.width) - 2, h: Math.floor(e.contentRect.height) - 2 }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('shaadi-seating-solver:theme');
     if (saved === 'light' || saved === 'dark') return saved;
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
   });
+  useEffect(() => {
+    if (selGuest || selTable || selDevice || selFeature) setRightOpen(true);
+  }, [selGuest, selTable, selDevice, selFeature]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('shaadi-seating-solver:theme', theme);
@@ -328,8 +347,11 @@ export default function App() {
         </div>
       )}
 
-      <main className="layout">
-        <aside className="sidebar">
+      <main
+        className={`layout ${leftOpen ? '' : 'left-closed'} ${rightOpen ? '' : 'right-closed'}`}
+        style={{ '--left': leftOpen ? '300px' : '0px', '--right': rightOpen ? '280px' : '0px' } as React.CSSProperties}
+      >
+        <aside className="sidebar" aria-hidden={!leftOpen}>
           <nav className="tabs">
             <button className={tab === 'guests' ? 'on' : ''} onClick={() => setTab('guests')}>
               Guests <span className="count">{w.guests.length}</span>
@@ -407,6 +429,10 @@ export default function App() {
             setZoom={setZoom}
             showGlow={showGlow}
             setShowGlow={setShowGlow}
+            leftOpen={leftOpen}
+            rightOpen={rightOpen}
+            toggleLeft={() => setLeftOpen((v) => !v)}
+            toggleRight={() => setRightOpen((v) => !v)}
           />
           {tab === 'venue' && tool !== 'select' && (
             <div className="placing-hint">
@@ -420,9 +446,10 @@ export default function App() {
               {useCloud && cloudEnabled ? 'Solving on AWS Step Functions…' : 'Solving…'}
             </div>
           )}
-          <div className="plan-scroll">
+          <div className="plan-scroll" ref={planBox}>
           <FloorPlan
             wedding={w}
+            fit={fit}
             editable={tab === 'venue'}
             tool={tab === 'venue' ? tool : 'select'}
             grid={grid}
@@ -462,7 +489,10 @@ export default function App() {
           {tab === 'venue' ? <ZoneLegend /> : <Legend />}
         </section>
 
-        <aside className="details">
+        <aside className="details" aria-hidden={!rightOpen}>
+          <button className="icon panel-close" onClick={() => setRightOpen(false)} aria-label="Close details panel" title="Close">
+            ✕
+          </button>
           {tab === 'venue' ? (
             <VenueInspector wedding={w} edit={edit} selectedDevice={selDevice} selectedTable={selTable} selectedFeature={selFeature} clearSelection={clearSelection} />
           ) : (
@@ -504,31 +534,83 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
 }
 
 /** Printable table cards (only visible when printing). */
+/** Printed plan: page 1 is the floor plan, the following pages list every table. */
 function PrintView({ wedding: w }: { wedding: Wedding }) {
   if (!w.plan) return null;
   const a = w.plan.assignment;
+  const seatedCount = w.guests.filter((g) => a[g.id]).length;
+  const noop = () => undefined;
+  const prefLabel = { prefer: 'warm', avoid: 'cool', neutral: '' } as const;
   return (
     <div className="print-only">
-      <h1>{w.name}: seating plan</h1>
-      <div className="print-grid">
-        {w.tables.map((t) => {
-          const gs = w.guests.filter((g) => a[g.id] === t.id);
-          if (!gs.length) return null;
-          return (
-            <div key={t.id} className="print-card">
-              <h2>{t.name}</h2>
-              <ol>
-                {gs.map((g) => (
-                  <li key={g.id}>
-                    {g.name}
-                    {g.wheelchair ? ' ♿' : ''}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          );
-        })}
-      </div>
+      <section className="print-page">
+        <header className="print-head">
+          <h1>{w.name}</h1>
+          <p>
+            Seating plan · {w.tables.length} tables · {seatedCount} of {w.guests.length} guests seated
+          </p>
+        </header>
+        <div className="print-plan">
+          <FloorPlan
+            wedding={w}
+            editable={false}
+            tool="select"
+            grid={{ show: false, snap: false, size: 1 }}
+            zoom={1}
+            showGlow={false}
+            printMode
+            onSelectTable={noop}
+            onSelectGuest={noop}
+            onSelectDevice={noop}
+            onSelectFeature={noop}
+            onMoveTable={noop}
+            onMoveDevice={noop}
+            onDropDevice={noop}
+            onMoveFeature={noop}
+            onPlace={noop}
+          />
+        </div>
+        <Legend />
+      </section>
+
+      <section className="print-page">
+        <header className="print-head">
+          <h1>Table details</h1>
+          <p>{w.name}</p>
+        </header>
+        <div className="print-grid">
+          {w.tables.map((t) => {
+            const gs = w.guests.filter((g) => a[g.id] === t.id);
+            const c = tableClimate(t, w.devices);
+            return (
+              <div key={t.id} className="print-card">
+                <h2>
+                  {t.name}
+                  <span>
+                    {gs.reduce((s, g) => s + seatUnits(g), 0)}/{t.capacity} seats · {climateLabel(c)}
+                  </span>
+                </h2>
+                {gs.length ? (
+                  <ol>
+                    {gs.map((g) => (
+                      <li key={g.id}>
+                        {g.name}
+                        <span className="print-meta">
+                          {ageTag(g)}
+                          {g.wheelchair ? ' · wheelchair' : ''}
+                          {prefLabel[g.heater] ? ` · ${prefLabel[g.heater]}` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="print-meta">No guests seated.</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
