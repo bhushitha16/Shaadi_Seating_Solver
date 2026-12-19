@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
 import { guestsToCsv, parseGuestsCsv } from '../shared/csv';
-import { applyAutoZones, arrangeTables, placeHeaters, PRESETS, shamianaLayout } from '../shared/layout';
+import { applyAutoZones, arrangeTables, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
 import {
   BESIDE_HEATER,
   COOL_THRESHOLD,
@@ -249,6 +249,21 @@ describe('venue layout', () => {
       }
       const out = solveLocal({ ...baseInput(), tables, devices }, [1], 600);
       expect(out.hardViolations).toBe(0);
+    });
+  }
+});
+
+describe('grid', () => {
+  for (const metres of [0.5, 1, 2]) {
+    it(`tidying onto a ${metres} m grid puts every table on the grid without overlaps`, () => {
+      const g = metres * 50;
+      const snapped = snapTablesToGrid(sample.tables, g, shamianaLayout());
+      for (const t of snapped) {
+        expect(t.x % g).toBe(0);
+        expect(t.y % g).toBe(0);
+      }
+      for (let i = 0; i < snapped.length; i++)
+        for (let j = i + 1; j < snapped.length; j++) expect(Math.hypot(snapped[i].x - snapped[j].x, snapped[i].y - snapped[j].y)).toBeGreaterThanOrEqual(90);
     });
   }
 });

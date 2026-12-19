@@ -231,3 +231,33 @@ export const PRESETS: VenuePreset[] = [
     tables: 42,
   },
 ];
+
+/**
+ * Snap every table onto a grid (`g` units). If the nearest grid point is already taken
+ * (another table within a table's width), use the closest free grid point instead.
+ */
+export function snapTablesToGrid(tables: Table[], g: number, layout?: VenueLayout): Table[] {
+  const minGap = 2 * TABLE_CLEARANCE - 4;
+  const placed: { x: number; y: number }[] = [];
+  const inside = (x: number, y: number) => !layout || (x >= 0 && y >= 0 && x <= layout.width && y <= layout.height);
+  return tables.map((t) => {
+    const bx = Math.round(t.x / g) * g;
+    const by = Math.round(t.y / g) * g;
+    let best = { x: bx, y: by };
+    let bestD = Infinity;
+    for (let r = 0; r <= 6 && bestD === Infinity; r++) {
+      for (let dx = -r; dx <= r; dx++)
+        for (let dy = -r; dy <= r; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // ring r only
+          const x = bx + dx * g;
+          const y = by + dy * g;
+          if (!inside(x, y)) continue;
+          if (placed.some((q) => Math.hypot(q.x - x, q.y - y) < minGap)) continue;
+          const d = Math.hypot(x - t.x, y - t.y);
+          if (d < bestD) (bestD = d), (best = { x, y });
+        }
+    }
+    placed.push(best);
+    return best.x === t.x && best.y === t.y ? t : { ...t, ...best };
+  });
+}

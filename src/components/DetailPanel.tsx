@@ -21,11 +21,56 @@ export function DetailPanel(p: Props) {
   const wv = table ? tableClimate(table, w.devices) : 0;
 
   if (!guest && !table) {
+    const missedWarm = w.plan ? w.guests.filter((g) => g.heater === 'prefer' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('🥶'))) : [];
+    const missedCool = w.plan ? w.guests.filter((g) => g.heater === 'avoid' && (w.plan!.reasons[g.id] ?? []).some((r) => r.startsWith('Wanted a cool spot, but'))) : [];
+    missedWarm.sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
     return (
       <div className="panel detail empty">
         <h3>Click a seat or table</h3>
         <p className="hint">See who's sitting where, and why.</p>
-        <Legend />
+        {w.plan && (
+          <div className="compromises">
+            <h4>Compromises in this plan</h4>
+            {!missedWarm.length && !missedCool.length && <p className="hint">None: every climate wish is met. 🎉</p>}
+            {missedWarm.length > 0 && (
+              <>
+                <p className="hint">
+                  🥶 <b>{missedWarm.length}</b> wanted a warm spot but didn't get one. Try the 💡 climate advisor.
+                </p>
+                <ul className="seated">
+                  {missedWarm.slice(0, 8).map((g) => (
+                    <li key={g.id} onClick={() => p.onSelectGuest(g.id)}>
+                      <span className="dot" style={{ background: '#2563eb' }} />
+                      {g.name}
+                      <span className="muted">
+                        {g.age !== undefined ? ` ${g.age}` : ''}
+                        {g.wheelchair ? ' ♿' : ''}
+                      </span>
+                    </li>
+                  ))}
+                  {missedWarm.length > 8 && <li className="muted">…and {missedWarm.length - 8} more (filter the guest list by “Wanted warm, didn't get it”)</li>}
+                </ul>
+              </>
+            )}
+            {missedCool.length > 0 && (
+              <p className="hint">
+                🥵 <b>{missedCool.length}</b> wanted a cool spot but are seated warm.
+              </p>
+            )}
+          </div>
+        )}
+        <h4>Shortcuts</h4>
+        <ul className="shortcuts">
+          <li>
+            <kbd>Esc</kbd> back to select
+          </li>
+          <li>
+            <kbd>Del</kbd> remove selected heater, cooler, table or feature
+          </li>
+          <li>
+            <kbd>G</kbd> grid · <kbd>S</kbd> snap to grid
+          </li>
+        </ul>
       </div>
     );
   }
@@ -93,35 +138,6 @@ export function DetailPanel(p: Props) {
           </ul>
         </div>
       )}
-      <Legend />
-    </div>
-  );
-}
-
-function Legend() {
-  return (
-    <div className="legend">
-      <div>
-        <span className="dot" style={{ background: '#ea580c' }} /> wanted warm, got a warm seat
-      </div>
-      <div>
-        <span className="dot" style={{ background: '#2563eb' }} /> wanted warm, seated cooler
-      </div>
-      <div>
-        <span className="dot" style={{ background: '#0891b2' }} /> wanted cool, right by a cooler
-      </div>
-      <div>
-        <span className="dot" style={{ background: '#059669' }} /> wanted cool, kept away from heat
-      </div>
-      <div>
-        <span className="dot" style={{ background: '#9333ea' }} /> wanted cool, seated warmer
-      </div>
-      <div>
-        <span className="dot" style={{ background: '#a8a29e' }} /> no preference
-      </div>
-      <div>
-        <span className="dot ring-moved" /> moved by repair · <span className="dot ring-added" /> new RSVP
-      </div>
     </div>
   );
 }

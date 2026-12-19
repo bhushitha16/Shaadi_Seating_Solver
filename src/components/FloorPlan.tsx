@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { FEATURES, toMetres, type Feature, type FeatureKind } from '../../shared/layout';
+import { FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../shared/layout';
+import type { GridSettings } from './CanvasToolbar';
 import { AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
 import type { Wedding } from '../store';
 
@@ -15,6 +16,8 @@ interface Props {
   selectedFeature?: string;
   suggestion?: DeviceSuggestion | null;
   showGlow: boolean;
+  grid: GridSettings;
+  zoom: number;
   onSelectTable: (id?: string) => void;
   onSelectGuest: (id?: string) => void;
   onSelectDevice: (id?: string) => void;
@@ -52,6 +55,9 @@ export function FloorPlan(p: Props) {
   const { wedding: w, tool } = p;
   const { width: VW, height: VH } = w.layout;
   const svg = useRef<SVGSVGElement>(null);
+  const gridUnits = p.grid.size * UNITS_PER_METRE;
+  const snap = (v: number) => (p.grid.snap ? Math.round(v / gridUnits) * gridUnits : Math.round(v));
+  const pad = p.grid.show ? 30 : 8;
   const [drag, setDrag] = useState<Drag | null>(null);
   const assignment = w.plan?.assignment ?? {};
   const diff = w.plan?.diff;
@@ -109,11 +115,11 @@ export function FloorPlan(p: Props) {
     const pt = toSvg(e);
     if (!drag.moved) setDrag({ ...drag, moved: true });
     if (drag.kind === 'resize') {
-      p.onMoveFeature(drag.id, { w: Math.max(10, pt.x - drag.fx), h: Math.max(10, pt.y - drag.fy) });
+      p.onMoveFeature(drag.id, { w: Math.max(10, snap(pt.x) - drag.fx), h: Math.max(10, snap(pt.y) - drag.fy) });
       return;
     }
-    const x = pt.x - drag.ox;
-    const y = pt.y - drag.oy;
+    const x = snap(pt.x - drag.ox);
+    const y = snap(pt.y - drag.oy);
     if (drag.kind === 'table') p.onMoveTable(drag.id, x, y);
     else if (drag.kind === 'device') p.onMoveDevice(drag.id, x, y);
     else {
@@ -134,7 +140,7 @@ export function FloorPlan(p: Props) {
   const onBackgroundClick = (e: React.MouseEvent) => {
     if (tool !== 'select') {
       const pt = toSvg(e);
-      p.onPlace(tool, pt.x, pt.y);
+      p.onPlace(tool, snap(pt.x), snap(pt.y));
     } else {
       p.onSelectTable(undefined);
       p.onSelectGuest(undefined);
@@ -147,7 +153,8 @@ export function FloorPlan(p: Props) {
     <svg
       ref={svg}
       className={`floorplan ${tool === 'select' ? '' : 'placing'}`}
-      viewBox={`-6 -6 ${VW + 12} ${VH + 12}`}
+      viewBox={`${-pad} ${-pad} ${VW + pad + 8} ${VH + pad + 8}`}
+      style={{ width: `${p.zoom * 100}%` }}
       onPointerMove={onMove}
       onPointerUp={endDrag}
       onPointerLeave={endDrag}
@@ -168,6 +175,12 @@ export function FloorPlan(p: Props) {
         <pattern id="draught" width="24" height="12" patternUnits="userSpaceOnUse">
           <path d="M0 6 Q6 0 12 6 T24 6" fill="none" stroke="#7dd3fc" strokeWidth="1.5" />
         </pattern>
+        <pattern id="grid-minor" width={gridUnits} height={gridUnits} patternUnits="userSpaceOnUse">
+          <path d={`M ${gridUnits} 0 L 0 0 0 ${gridUnits}`} fill="none" stroke="#eadfd2" strokeWidth="1" />
+        </pattern>
+        <pattern id="grid-major" width={5 * UNITS_PER_METRE} height={5 * UNITS_PER_METRE} patternUnits="userSpaceOnUse">
+          <path d={`M ${5 * UNITS_PER_METRE} 0 L 0 0 0 ${5 * UNITS_PER_METRE}`} fill="none" stroke="#cdb9a5" strokeWidth="1.4" />
+        </pattern>
         <pattern id="dancefloor" width="20" height="20" patternUnits="userSpaceOnUse">
           <rect width="10" height="10" fill="#f5d0fe" />
           <rect x="10" y="10" width="10" height="10" fill="#f5d0fe" />
@@ -175,6 +188,26 @@ export function FloorPlan(p: Props) {
       </defs>
 
       <rect className="venue-bg" x="0" y="0" width={VW} height={VH} onClick={onBackgroundClick} />
+
+      {/* Grid + metre rulers */}
+      {p.grid.show && (
+        <g pointerEvents="none">
+          <rect x="0" y="0" width={VW} height={VH} fill="url(#grid-minor)" />
+          <rect x="0" y="0" width={VW} height={VH} fill="url(#grid-major)" />
+          {Array.from({ length: Math.floor(VW / (5 * UNITS_PER_METRE)) + 1 }).map((_, i) => (
+            <text key={`rx${i}`} x={i * 5 * UNITS_PER_METRE} y={-12} className="ruler" textAnchor="middle">
+              {i * 5}m
+            </text>
+          ))}
+          {Array.from({ length: Math.floor(VH / (5 * UNITS_PER_METRE)) + 1 }).map((_, i) =>
+            i === 0 ? null : (
+              <text key={`ry${i}`} x={-12} y={i * 5 * UNITS_PER_METRE + 4} className="ruler" textAnchor="end">
+                {i * 5}m
+              </text>
+            ),
+          )}
+        </g>
+      )}
 
       {/* Draught bands around entrances (show how far the cold reaches) */}
       <g pointerEvents="none">
@@ -206,7 +239,7 @@ export function FloorPlan(p: Props) {
               onClick={(e) => {
                 if (tool === 'select') return;
                 const pt = toSvg(e);
-                p.onPlace(tool, pt.x, pt.y);
+                p.onPlace(tool, snap(pt.x), snap(pt.y));
               }}
             >
               <title>{`${f.label || info.label} · ${toMetres(f.w)} × ${toMetres(f.h)} m · drag to move`}</title>

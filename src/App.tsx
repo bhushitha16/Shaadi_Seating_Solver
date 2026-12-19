@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { planToCsv } from '../shared/csv';
 import { FEATURES } from '../shared/layout';
 import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../shared/solver';
 import { cloudEnabled, solve } from './api';
+import { CanvasToolbar, Legend, type GridSettings } from './components/CanvasToolbar';
 import { ChangesPanel } from './components/ChangesPanel';
 import { DetailPanel } from './components/DetailPanel';
 import { FloorPlan, type Tool } from './components/FloorPlan';
@@ -36,6 +37,19 @@ export default function App() {
   const [showGlow, setShowGlow] = useState(true);
   const [suggestion, setSuggestion] = useState<DeviceSuggestion | null | undefined>();
   const [useCloud, setUseCloud] = useState(cloudEnabled);
+  const [grid, setGridState] = useState<GridSettings>(() => {
+    try {
+      return { show: false, snap: false, size: 1, ...JSON.parse(localStorage.getItem('shaadi-seating-solver:grid') ?? '{}') };
+    } catch {
+      return { show: false, snap: false, size: 1 };
+    }
+  });
+  const setGrid = (g: GridSettings) => {
+    setGridState(g);
+    localStorage.setItem('shaadi-seating-solver:grid', JSON.stringify(g));
+  };
+  const [zoom, setZoom] = useState(1);
+  const [dismissed, setDismissed] = useState<string[]>([]);
 
   const stale = isPlanStale(w);
   const plan = w.plan;
@@ -112,6 +126,34 @@ export default function App() {
     }
   };
 
+  const deleteSelected = () => {
+    if (selDevice) edit((x) => ({ devices: x.devices.filter((d) => d.id !== selDevice) }));
+    else if (selFeature) edit((x) => ({ layout: { ...x.layout, features: x.layout.features.filter((f) => f.id !== selFeature) } }));
+    else if (selTable && !selGuest) edit((x) => ({ tables: x.tables.filter((t) => t.id !== selTable) }));
+    else return;
+    clearSelection();
+  };
+
+  // Keyboard: Esc = select tool / clear, Delete = remove selected item, G = grid, S = snap
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (e.key === 'Escape') {
+        setTool('select');
+        clearSelection();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        deleteSelected();
+      } else if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey) {
+        setGrid({ ...grid, show: !grid.show });
+      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey) {
+        setGrid({ ...grid, snap: !grid.snap });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   const canRepair = Boolean(plan && Object.keys(plan.assignment).length);
   const unseated = plan ? w.guests.filter((g) => !plan.assignment[g.id]).length : w.guests.length;
 
@@ -175,7 +217,7 @@ export default function App() {
         </div>
       </header>
 
-      <section className="statsbar">
+      <section className="statsbar" hidden={!plan}>
         {stats && !errors.length ? (
           <>
             <Stat label="Seated" value={`${w.guests.length - unseated}/${w.guests.length}`} />
@@ -207,24 +249,59 @@ export default function App() {
           {moved.moved.length === 0 ? 'Nobody had to move.' : 'Printed place cards for unchanged guests still work.'}
         </div>
       )}
-      {plan?.diagnostics.map((d, i) => (
-        <div key={i} className={`banner ${d.level}`}>
-          {d.level === 'error' ? '⛔ ' : d.level === 'warning' ? '⚠️ ' : 'ℹ️ '}
-          {d.message}
+      {plan?.diagnostics
+        .filter((d) => d.level === 'error' || !dismissed.includes(d.message))
+        .map((d, i) => (
+          <div key={i} className={`banner ${d.level}`}>
+            <span>
+              {d.level === 'error' ? '⛔ ' : d.level === 'warning' ? '⚠️ ' : 'ℹ️ '}
+              {d.message}
+            </span>
+            {d.level !== 'error' && (
+              <button className="icon dismiss" onClick={() => setDismissed((x) => [...x, d.message])} aria-label="Dismiss">
+                ✕
+              </button>
+            )}
+          </div>
+        ))}
+
+      {!plan && (
+        <div className="guide">
+          <div className={`step ${w.guests.length ? 'done' : ''}`} onClick={() => setTab('guests')}>
+            <b>1</b>
+            <div>
+              <strong>Guests</strong>
+              <span>{w.guests.length ? `${w.guests.length} guests loaded ✓` : 'Import your CSV, or load the sample from ⋯'}</span>
+            </div>
+          </div>
+          <div className={`step ${w.tables.length ? 'done' : ''}`} onClick={() => setTab('venue')}>
+            <b>2</b>
+            <div>
+              <strong>Venue & climate</strong>
+              <span>Draw your hall, then add heaters 🔥 and coolers ❄️</span>
+            </div>
+          </div>
+          <div className="step go" onClick={() => run('SOLVE')}>
+            <b>3</b>
+            <div>
+              <strong>Solve</strong>
+              <span>Everyone gets a seat, with a reason why</span>
+            </div>
+          </div>
         </div>
-      ))}
+      )}
 
       <main className="layout">
         <aside className="sidebar">
           <nav className="tabs">
             <button className={tab === 'guests' ? 'on' : ''} onClick={() => setTab('guests')}>
-              Guests
+              👥 Guests <span className="count">{w.guests.length}</span>
             </button>
             <button className={tab === 'venue' ? 'on' : ''} onClick={() => setTab('venue')}>
-              Venue & climate
+              🏛️ Venue <span className="count">{w.tables.length}</span>
             </button>
             <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
-              Late RSVPs
+              ✉️ Late RSVPs
             </button>
           </nav>
           {tab === 'guests' && (
@@ -250,14 +327,11 @@ export default function App() {
             <VenuePanel
               wedding={w}
               edit={edit}
-              tool={tool}
-              setTool={setTool}
+              gridSize={grid.size}
               selectedDevice={selDevice}
               selectedTable={selTable}
               selectedFeature={selFeature}
               clearSelection={clearSelection}
-              showGlow={showGlow}
-              setShowGlow={setShowGlow}
               suggestion={suggestion}
               canSuggest={Boolean(plan)}
               onSuggest={(kind: DeviceKind) => setSuggestion(suggestDevice(toInput(w, 'SOLVE'), plan?.assignment ?? {}, kind, 160, { width: w.layout.width, height: w.layout.height }))}
@@ -275,15 +349,37 @@ export default function App() {
         </aside>
 
         <section className="canvas">
+          <CanvasToolbar
+            tool={tool}
+            setTool={(t) => {
+              setTool(t);
+              if (t !== 'select') setTab('venue');
+            }}
+            grid={grid}
+            setGrid={setGrid}
+            zoom={zoom}
+            setZoom={setZoom}
+            showGlow={showGlow}
+            setShowGlow={setShowGlow}
+          />
+          {tool !== 'select' && (
+            <div className="placing-hint">
+              Click on the plan to place {tool === 'table' ? 'a table' : tool === 'heater' ? 'a heater 🔥' : tool === 'cooler' ? 'a cooler ❄️' : `the ${FEATURES[tool].label.toLowerCase()}`}
+              {grid.snap ? ` (snapping to ${grid.size} m)` : ''} · <button className="linkish" onClick={() => setTool('select')}>done (Esc)</button>
+            </div>
+          )}
           {busy && (
             <div className="solving">
               <div className="spinner" />
               {useCloud && cloudEnabled ? 'Step Functions is running 6 solver attempts in parallel on Lambda…' : 'Solving in your browser…'}
             </div>
           )}
+          <div className="plan-scroll">
           <FloorPlan
             wedding={w}
-            tool={tab === 'venue' ? tool : 'select'}
+            tool={tool}
+            grid={grid}
+            zoom={zoom}
             selectedTable={selTable}
             selectedGuest={selGuest}
             selectedDevice={selDevice}
@@ -313,6 +409,8 @@ export default function App() {
             onMoveFeature={(id, patch) => edit((wd) => ({ layout: { ...wd.layout, features: wd.layout.features.map((f) => (f.id === id ? { ...f, ...patch } : f)) } }))}
             onPlace={place}
           />
+          </div>
+          <Legend />
         </section>
 
         <aside className="details">

@@ -1,21 +1,18 @@
 import { useRef, useState } from 'react';
-import { arrangeTables, FEATURES, fromMetres, placeHeaters, PRESETS, toMetres, type FeatureKind, type VenueLayout } from '../../shared/layout';
+import { arrangeTables, FEATURES, fromMetres, placeHeaters, PRESETS, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../shared/layout';
 import { makeDevices, makeTables } from '../../shared/sample';
 import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table, type Zone } from '../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
-import type { Tool } from './FloorPlan';
 
 interface Props {
   wedding: Wedding;
   edit: (fn: (w: Wedding) => Partial<Wedding>) => void;
-  tool: Tool;
-  setTool: (t: Tool) => void;
+  /** grid size in metres, for "tidy onto grid" */
+  gridSize: number;
   selectedDevice?: string;
   selectedTable?: string;
   selectedFeature?: string;
   clearSelection: () => void;
-  showGlow: boolean;
-  setShowGlow: (v: boolean) => void;
   suggestion?: DeviceSuggestion | null;
   canSuggest: boolean;
   onSuggest: (kind: DeviceKind) => void;
@@ -28,8 +25,6 @@ const ZONES: { z: Zone; label: string }[] = [
   { z: 'draughty', label: '🌬 Draughty' },
   { z: 'near_stage', label: '🎵 Loud' },
 ];
-
-const FEATURE_ORDER: FeatureKind[] = ['stage', 'entrance', 'ramp', 'dance_floor', 'buffet', 'pillar'];
 
 export function VenuePanel(p: Props) {
   const { wedding: w, edit } = p;
@@ -55,12 +50,6 @@ export function VenuePanel(p: Props) {
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
 
-  const toolButton = (t: Tool, label: string) => (
-    <button key={t} className={p.tool === t ? 'active' : ''} onClick={() => p.setTool(p.tool === t ? 'select' : t)}>
-      {label}
-    </button>
-  );
-
   return (
     <div className="panel">
       <div className="warm-meter">
@@ -73,22 +62,12 @@ export function VenuePanel(p: Props) {
         </div>
       </div>
 
-      <h3>Click on the plan to add…</h3>
-      <div className="row gap wrap">
-        {toolButton('select', '✋ Move / select')}
-        {toolButton('heater', '🔥 Heater')}
-        {toolButton('cooler', '❄️ Cooler')}
-        {toolButton('table', '⭕ Table')}
-      </div>
-      <div className="row gap wrap palette">
-        {FEATURE_ORDER.map((k) => toolButton(k, `${FEATURES[k].icon} ${FEATURES[k].label}`))}
-      </div>
-      <p className="hint">
-        {p.tool === 'select' ? 'Drag anything to move it. Click a heater, table or feature to edit it; drag the corner handle of a feature to resize.' : `Click on the floor plan to place: ${p.tool === 'table' ? 'a table' : p.tool === 'heater' || p.tool === 'cooler' ? `a ${p.tool}` : FEATURES[p.tool as FeatureKind].label}. Click the button again to stop.`}
-      </p>
-      <label className="check">
-        <input type="checkbox" checked={p.showGlow} onChange={(e) => p.setShowGlow(e.target.checked)} /> Show heater/cooler reach
-      </label>
+
+      {!device && !feature && !table && (
+        <p className="hint tip">
+          Use the toolbar above the floor plan to add heaters, coolers, tables and venue features. Click anything on the plan to edit it here.
+        </p>
+      )}
 
       {/* ---------- selection editors */}
       {device && (
@@ -195,7 +174,8 @@ export function VenuePanel(p: Props) {
       )}
 
       {/* ---------- advisor */}
-      <h3>Climate advisor</h3>
+      <details className="section" open>
+      <summary>💡 Climate advisor</summary>
       <p className="hint">Renting one more? Find the spot that helps the most guests with the current seating.</p>
       <div className="row gap wrap">
         <button onClick={() => p.onSuggest('heater')} disabled={!p.canSuggest}>
@@ -216,8 +196,11 @@ export function VenuePanel(p: Props) {
         </div>
       )}
 
+      </details>
+
       {/* ---------- layout */}
-      <h3>Venue layout</h3>
+      <details className="section" open>
+      <summary>🏛️ Venue layout</summary>
       <p className="hint">Every building is different. Start from a preset, set the size, then drag things where they really are.</p>
       <div className="row gap">
         <select className="grow" value={preset} onChange={(e) => setPreset(e.target.value)} aria-label="Venue preset">
@@ -253,7 +236,10 @@ export function VenuePanel(p: Props) {
         </label>
       </div>
 
-      <h3>Tables</h3>
+      </details>
+
+      <details className="section" open>
+      <summary>⭕ Tables</summary>
       <p className="hint">
         {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats for {needSeats} needed (wheelchairs count 1.5)
       </p>
@@ -279,6 +265,16 @@ export function VenuePanel(p: Props) {
         </button>
       </div>
       <p className="hint">Auto-arrange lays tables out in an even grid around the stage, dance floor, buffet and pillars. Fine-tune by dragging.</p>
+      <button
+        className="ghost"
+        onClick={() => {
+          const g = p.gridSize * UNITS_PER_METRE;
+          edit((x) => ({ tables: snapTablesToGrid(x.tables, g, x.layout) }));
+          p.notify('info', `Tables snapped onto the ${p.gridSize} m grid.`);
+        }}
+      >
+        ▦ Tidy tables onto the {p.gridSize} m grid
+      </button>
 
       <div className="row gap wrap">
         <button
@@ -311,6 +307,7 @@ export function VenuePanel(p: Props) {
           }}
         />
       </div>
+      </details>
     </div>
   );
 }

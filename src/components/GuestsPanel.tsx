@@ -80,7 +80,7 @@ export function GuestsPanel(p: Props) {
 
       <div className="row gap">
         <input className="grow" placeholder="Search name or family…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter guests">
+        <select className="guest-filter" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter guests">
           <option value="all">All</option>
           <option value="prefer">🔥 Want warm</option>
           <option value="cold">🥶 Wanted warm, didn't get it</option>
