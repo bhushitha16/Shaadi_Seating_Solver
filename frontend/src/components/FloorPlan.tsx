@@ -21,6 +21,8 @@ interface Props {
   showGlow: boolean;
   grid: GridSettings;
   zoom: number;
+  /** dark theme: use darker table colours */
+  dark?: boolean;
   onSelectTable: (id?: string) => void;
   onSelectGuest: (id?: string) => void;
   onSelectDevice: (id?: string) => void;
@@ -44,9 +46,9 @@ export function seatColor(g: Guest, climate: number): string {
 }
 
 /** cool blue ← slate → warm amber */
-function tableFill(c: number): string {
-  const mid = [226, 232, 240];
-  const end = c >= 0 ? [253, 186, 116] : [147, 210, 245];
+function tableFill(c: number, dark = false): string {
+  const mid = dark ? [58, 52, 50] : [226, 232, 240];
+  const end = c >= 0 ? (dark ? [176, 92, 30] : [253, 186, 116]) : dark ? [20, 96, 140] : [147, 210, 245];
   const k = Math.abs(c);
   return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
 }
@@ -124,7 +126,7 @@ export function FloorPlan(p: Props) {
     const pt = toSvg(e);
     if (!drag.moved) setDrag({ ...drag, moved: true });
     if (drag.kind === 'resize') {
-      p.onMoveFeature(drag.id, { w: Math.max(10, snap(pt.x) - drag.fx), h: Math.max(10, snap(pt.y) - drag.fy) });
+      p.onMoveFeature(drag.id, { w: Math.max(10, Math.round(pt.x) - drag.fx), h: Math.max(10, Math.round(pt.y) - drag.fy) });
       return;
     }
     if (drag.kind === 'device') {
@@ -132,10 +134,11 @@ export function FloorPlan(p: Props) {
       p.onMoveDevice(drag.id, Math.round(pt.x - drag.ox), Math.round(pt.y - drag.oy));
       return;
     }
-    const x = snap(pt.x - drag.ox);
-    const y = snap(pt.y - drag.oy);
-    if (drag.kind === 'table') p.onMoveTable(drag.id, x, y);
+    if (drag.kind === 'table') p.onMoveTable(drag.id, snap(pt.x - drag.ox), snap(pt.y - drag.oy));
     else {
+      // venue features move freely; the grid is for lining up tables
+      const x = Math.round(pt.x - drag.ox);
+      const y = Math.round(pt.y - drag.oy);
       const f = w.layout.features.find((ff) => ff.id === drag.id);
       if (f) p.onMoveFeature(drag.id, { x: Math.max(0, Math.min(VW - f.w, x)), y: Math.max(0, Math.min(VH - f.h, y)) });
     }
@@ -154,8 +157,8 @@ export function FloorPlan(p: Props) {
   const onBackgroundClick = (e: React.MouseEvent) => {
     if (tool !== 'select') {
       const pt = toSvg(e);
-      if (tool === 'heater' || tool === 'cooler') p.onPlace(tool, Math.round(pt.x), Math.round(pt.y));
-      else p.onPlace(tool, snap(pt.x), snap(pt.y));
+      if (tool === 'table') p.onPlace(tool, snap(pt.x), snap(pt.y));
+      else p.onPlace(tool, Math.round(pt.x), Math.round(pt.y));
     } else {
       p.onSelectTable(undefined);
       p.onSelectGuest(undefined);
@@ -191,14 +194,14 @@ export function FloorPlan(p: Props) {
           <path d="M0 6 Q6 0 12 6 T24 6" fill="none" stroke="#7dd3fc" strokeWidth="1.5" />
         </pattern>
         <pattern id="grid-minor" width={gridUnits} height={gridUnits} patternUnits="userSpaceOnUse">
-          <path d={`M ${gridUnits} 0 L 0 0 0 ${gridUnits}`} fill="none" stroke="#eadfd2" strokeWidth="1" />
+          <path d={`M ${gridUnits} 0 L 0 0 0 ${gridUnits}`} fill="none" className="grid-minor-line" strokeWidth="1" />
         </pattern>
         <pattern id="grid-major" width={5 * UNITS_PER_METRE} height={5 * UNITS_PER_METRE} patternUnits="userSpaceOnUse">
-          <path d={`M ${5 * UNITS_PER_METRE} 0 L 0 0 0 ${5 * UNITS_PER_METRE}`} fill="none" stroke="#cdb9a5" strokeWidth="1.4" />
+          <path d={`M ${5 * UNITS_PER_METRE} 0 L 0 0 0 ${5 * UNITS_PER_METRE}`} fill="none" className="grid-major-line" strokeWidth="1.4" />
         </pattern>
         <pattern id="dancefloor" width="20" height="20" patternUnits="userSpaceOnUse">
-          <rect width="10" height="10" fill="#f5d0fe" />
-          <rect x="10" y="10" width="10" height="10" fill="#f5d0fe" />
+          <rect width="10" height="10" className="dance-tile" />
+          <rect x="10" y="10" width="10" height="10" className="dance-tile" />
         </pattern>
       </defs>
 
@@ -254,7 +257,8 @@ export function FloorPlan(p: Props) {
               onClick={(e) => {
                 if (tool === 'select') return;
                 const pt = toSvg(e);
-                p.onPlace(tool, snap(pt.x), snap(pt.y));
+                if (tool === 'table') p.onPlace(tool, snap(pt.x), snap(pt.y));
+                else p.onPlace(tool, Math.round(pt.x), Math.round(pt.y));
               }}
             >
               <title>{`${f.label || info.label} · ${toMetres(f.w)} × ${toMetres(f.h)} m · drag to move`}</title>
@@ -273,7 +277,12 @@ export function FloorPlan(p: Props) {
       {p.showGlow && (
         <g pointerEvents="none">
           {w.devices.map((d) => (
-            <circle key={d.id} cx={d.x} cy={d.y} r={d.radius} fill={`url(#glow-${d.kind})`} />
+            <g key={d.id}>
+              <circle cx={d.x} cy={d.y} r={d.radius} fill={`url(#glow-${d.kind})`} className="glow-breathe" />
+              {['d0', 'd1', 'd2'].map((k) => (
+                <circle key={k} cx={d.x} cy={d.y} r={d.radius} className={`airflow airflow-${d.kind} ${k}`} />
+              ))}
+            </g>
           ))}
           {p.suggestion && <circle cx={p.suggestion.x} cy={p.suggestion.y} r={p.suggestion.radius} fill={`url(#glow-${p.suggestion.kind})`} opacity="0.6" />}
         </g>
@@ -299,7 +308,7 @@ export function FloorPlan(p: Props) {
         let slot = 0;
         return (
           <g key={t.id} className={`table ${selected ? 'selected' : ''}`} transform={`translate(${t.x},${t.y})`}>
-            <circle r={TABLE_R} fill={tableFill(cv)} className={`table-top ${over ? 'over' : ''}`} onPointerDown={(e) => startDrag(e, 'table', t.id, t.x, t.y)}>
+            <circle r={TABLE_R} fill={tableFill(cv, p.dark)} className={`table-top ${over ? 'over' : ''}`} onPointerDown={(e) => startDrag(e, 'table', t.id, t.x, t.y)}>
               <title>{`${t.name} · climate ${cv.toFixed(2)} · ${load}/${t.capacity} seats${t.zones.length ? ' · ' + t.zones.join(', ') : ''}`}</title>
             </circle>
             <text className="table-num" textAnchor="middle" y="-3" pointerEvents="none">
@@ -349,7 +358,7 @@ export function FloorPlan(p: Props) {
           key={d.id}
           className={`device device-${d.kind} ${p.selectedDevice === d.id ? 'selected' : ''} ${drag?.kind === 'device' && drag.id === d.id && !deviceSpotFree(d.x, d.y, w.tables, w.layout, w.devices.filter((o) => o.id !== d.id)) ? 'blocked' : ''}`} transform={`translate(${d.x},${d.y})`} onPointerDown={(e) => startDrag(e, 'device', d.id, d.x, d.y)}>
           <circle r="14" className="device-base" />
-          <text textAnchor="middle" y="6" fontSize="16">
+          <text textAnchor="middle" y="6" fontSize="16" className={d.kind === 'heater' ? 'flame-flicker' : 'fan-spin'}>
             {d.kind === 'heater' ? '🔥' : '❄️'}
           </text>
           <title>{`${d.kind === 'heater' ? 'Heater' : 'Cooler'} · reach ${toMetres(d.radius)} m · drag to move`}</title>

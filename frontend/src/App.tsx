@@ -54,6 +54,15 @@ export default function App() {
     localStorage.setItem('shaadi-seating-solver:grid', JSON.stringify(g));
   };
   const [zoom, setZoom] = useState(1);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('shaadi-seating-solver:theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('shaadi-seating-solver:theme', theme);
+  }, [theme]);
   const [dismissed, setDismissed] = useState<string[]>([]);
 
   const stale = isPlanStale(w);
@@ -209,6 +218,9 @@ export default function App() {
           </button>
           <button className="ghost" onClick={() => window.print()} disabled={!plan}>
             Print
+          </button>
+          <button className="ghost" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-pressed={theme === 'dark'} title="Switch colour theme">
+            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
           </button>
           <details className="menu">
             <summary>⋯</summary>
@@ -415,6 +427,7 @@ export default function App() {
             tool={tab === 'venue' ? tool : 'select'}
             grid={grid}
             zoom={zoom}
+            dark={theme === 'dark'}
             selectedTable={selTable}
             selectedGuest={selGuest}
             selectedDevice={selDevice}
