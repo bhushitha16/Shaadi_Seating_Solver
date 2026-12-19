@@ -1,5 +1,5 @@
-import { FEATURES, fromMetres, toMetres, type VenueLayout } from '../../shared/layout';
-import { climateLabel, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type Device, type Table, type Zone } from '../../shared/solver';
+import { FEATURES, fromMetres, toMetres, type VenueLayout } from '../../../shared/layout';
+import { climateLabel, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type Device, type Table, type Zone } from '../../../shared/solver';
 import type { Wedding } from '../store';
 
 interface Props {

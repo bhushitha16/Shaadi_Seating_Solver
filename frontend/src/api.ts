@@ -3,7 +3,7 @@
 
 import { Amplify } from 'aws-amplify';
 import { generateClient } from 'aws-amplify/api';
-import type { SolveInput, SolveOutput } from '../shared/solver';
+import type { SolveInput, SolveOutput } from '../../shared/solver';
 
 // amplify_outputs.json exists only after `npx ampx sandbox` or an Amplify deploy.
 // import.meta.glob returns {} if the file is missing, so the app still builds without a backend.

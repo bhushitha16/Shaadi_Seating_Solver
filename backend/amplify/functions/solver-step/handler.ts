@@ -1,7 +1,7 @@
 // Runs one step of the SeatingSolver state machine.
 // The solver itself lives in /shared/solver and is the same code the browser runs.
 
-import { buildReport, hasErrors, optimize, pickBest, solveLocal, validate, type RunResult, type SolveInput, type SolveOutput } from '../../../shared/solver';
+import { buildReport, hasErrors, optimize, pickBest, solveLocal, validate, type RunResult, type SolveInput, type SolveOutput } from '../../../../shared/solver';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 

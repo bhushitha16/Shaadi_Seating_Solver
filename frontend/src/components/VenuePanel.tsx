@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import { arrangeTables, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../shared/layout';
-import { makeDevices, makeTables } from '../../shared/sample';
-import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../shared/solver';
+import { arrangeTables, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../../shared/layout';
+import { makeDevices, makeTables } from '../../../shared/sample';
+import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
 
 interface Props {

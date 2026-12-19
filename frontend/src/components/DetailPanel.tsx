@@ -1,4 +1,4 @@
-import { ageRank, MISSED_COOL, MISSED_WARM, climateLabel, seatUnits, tableClimate, type AgeGroup, type HeaterPref } from '../../shared/solver';
+import { ageRank, MISSED_COOL, MISSED_WARM, climateLabel, seatUnits, tableClimate, type AgeGroup, type HeaterPref } from '../../../shared/solver';
 import { AgeSelect, ageTag } from './AgeSelect';
 import type { Wedding } from '../store';
 import { seatColor } from './FloorPlan';

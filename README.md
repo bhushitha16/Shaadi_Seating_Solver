@@ -32,7 +32,7 @@ Execution logs → CloudWatch Logs (every run is visible as a graph in the Step 
 
 | Service | Role |
 |---|---|
-| **AWS Amplify Gen 2** | Infrastructure as code (`amplify/`), hosting, CI/CD from Git |
+| **AWS Amplify Gen 2** | Infrastructure as code (`backend/amplify/`), hosting, CI/CD from Git |
 | **AWS Step Functions (Express)** | Orchestrates validate → 6 parallel solver runs → pick best |
 | **AWS Lambda** | `start-solve` (AppSync resolver) and `solver-step` (the solver) |
 | **AWS AppSync** | The `solvePlan` GraphQL query |
@@ -58,7 +58,8 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (browser solver)
-npm test             # 26 tests (solver, coolers, layouts, CSV)
+npm test             # 43 tests (solver, layouts, CSV)
+npm run typecheck    # frontend and backend
 npm run sample       # regenerate sample-data/*.csv
 ```
 
@@ -67,7 +68,7 @@ npm run sample       # regenerate sample-data/*.csv
 You need an AWS account with credentials set up locally (`aws configure` or `npx ampx configure profile`). Use region `ap-south-1`.
 
 ```bash
-npx ampx sandbox     # deploys a personal backend and writes amplify_outputs.json
+npm run sandbox      # deploys a personal backend from backend/ and writes frontend/amplify_outputs.json
 npm run dev          # the app now solves on AWS Step Functions
 ```
 
@@ -91,13 +92,21 @@ See [sample-data/guests.csv](sample-data/guests.csv) for all 400 sample guests.
 ## Project layout
 
 ```
-shared/solver/   the solver (types, warmth model, units, annealing, report). Shared by browser, Lambda and tests
-shared/layout.ts venue layout: features, automatic zones, presets, auto-arrange, heater placement
-shared/sample.ts deterministic 400-guest sample wedding
-src/             React app (floor plan, panels, AWS/browser solve)
-amplify/         Amplify Gen 2 backend: auth, data, functions, Step Functions state machine
-tests/           vitest suite
+frontend/            React + Vite app
+  src/               floor plan, panels, AWS/browser solve
+backend/             AWS backend (run Amplify commands from here)
+  amplify/           Amplify Gen 2: auth, data API, Lambda functions, Step Functions state machine
+shared/              code used by both the frontend and the Lambdas
+  solver/            types, climate model, units, annealing, report
+  layout.ts          venue features, automatic zones, presets, auto-arrange
+  csv.ts, sample.ts  CSV import/export, 400-guest sample wedding
+docs/                project plan and hackathon writeup
+tests/               vitest suite
+scripts/             sample-data generator
+sample-data/         sample guests.csv and tables.csv
 ```
+
+Dependencies are installed once at the repository root.
 
 ## Credits
 

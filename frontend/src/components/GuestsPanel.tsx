@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { ageTag } from './AgeSelect';
-import { guestsToCsv, parseGuestsCsv } from '../../shared/csv';
-import { isChild, isElderly, MISSED_WARM } from '../../shared/solver';
-import type { Guest, HeaterPref } from '../../shared/solver';
+import { guestsToCsv, parseGuestsCsv } from '../../../shared/csv';
+import { isChild, isElderly, MISSED_WARM } from '../../../shared/solver';
+import type { Guest, HeaterPref } from '../../../shared/solver';
 import { download, type Wedding } from '../store';
 
 interface Props {

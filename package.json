@@ -4,12 +4,13 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -p tsconfig.json && vite build",
-    "preview": "vite preview",
+    "dev": "vite frontend",
+    "build": "tsc -p frontend/tsconfig.json && vite build frontend",
+    "preview": "vite preview frontend",
     "test": "vitest run",
+    "typecheck": "tsc -p frontend/tsconfig.json && tsc -p backend/amplify/tsconfig.json",
     "sample": "tsx scripts/make-sample.ts",
-    "sandbox": "ampx sandbox"
+    "sandbox": "cd backend && ampx sandbox --outputs-out-dir ../frontend"
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^6.5.0",

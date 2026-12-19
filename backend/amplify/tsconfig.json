@@ -13,5 +13,5 @@
       "$amplify/*": ["../.amplify/generated/*"]
     }
   },
-  "include": ["./**/*.ts", "../shared/**/*.ts"]
+  "include": ["./**/*.ts", "../../shared/**/*.ts"]
 }

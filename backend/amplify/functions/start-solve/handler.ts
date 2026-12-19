@@ -1,5 +1,5 @@
 import { SFNClient, StartSyncExecutionCommand } from '@aws-sdk/client-sfn';
-import type { SolveInput, SolveOutput } from '../../../shared/solver';
+import type { SolveInput, SolveOutput } from '../../../../shared/solver';
 
 const sfn = new SFNClient({});
 

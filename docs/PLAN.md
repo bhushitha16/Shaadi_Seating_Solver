@@ -10,7 +10,7 @@
 
 **Done and tested locally:** solver (18 tests passing), 400-guest sample, React floor plan, heater preferences and warmth, keep-apart, wheelchair seats, explanations, late-RSVP repair with diff, heater advisor, CSV import/export, print view, Amplify Gen 2 backend code (CDK synth succeeds, Step Functions flow simulated locally).
 
-**Not done yet:** deploy to AWS (needs AWS credentials), push to a public GitHub repo, connect Amplify Hosting, record the video, finish `WRITEUP.md`.
+**Not done yet:** deploy to AWS (needs AWS credentials), push to a public GitHub repo, connect Amplify Hosting, record the video, finish `docs/WRITEUP.md`.
 
 **Changes from the plan below:**
 - One `solver-step` Lambda serves all three states (Validate / Optimize / PickBest), and the graph still shows them as separate states. There's no BuildUnits state; units are built inside each run.
@@ -199,7 +199,7 @@ A generator script `scripts/make-sample.ts` produces: 400 guests across about 95
 
 ```
 shaadi-seating-solver/
-├─ amplify/
+├─ backend/amplify/             # (repo was later split into frontend/, backend/, shared/, docs/)
 │  ├─ auth/resource.ts
 │  ├─ data/resource.ts           # models + solvePlan custom mutation
 │  ├─ functions/

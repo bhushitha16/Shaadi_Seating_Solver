@@ -1,5 +1,5 @@
-import { AGE_GROUPS, ageGroupInfo } from '../../shared/solver/warmth';
-import type { AgeGroup, Guest } from '../../shared/solver/types';
+import { AGE_GROUPS, ageGroupInfo } from '../../../shared/solver/warmth';
+import type { AgeGroup, Guest } from '../../../shared/solver/types';
 
 /** Short tag shown after a guest's name, e.g. " · Senior". */
 export function ageTag(g: Guest): string {

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AgeSelect, ageTag } from './AgeSelect';
-import { makeLateFamily } from '../../shared/sample';
-import type { AgeGroup, Guest, HeaterPref, Side } from '../../shared/solver';
+import { makeLateFamily } from '../../../shared/sample';
+import type { AgeGroup, Guest, HeaterPref, Side } from '../../../shared/solver';
 import { nextGuestId, type Wedding } from '../store';
 
 interface Props {

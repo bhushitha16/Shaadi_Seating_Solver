@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react';
-import { deviceSpotFree, FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../shared/layout';
+import { deviceSpotFree, FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../../shared/layout';
 import type { GridSettings } from './CanvasToolbar';
 import { ageTag } from './AgeSelect';
-import { ageRank, AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../shared/solver';
+import { ageRank, AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../../shared/solver';
 import type { Wedding } from '../store';
 
 /** What a click on empty floor does. */

@@ -1,4 +1,4 @@
-import { FEATURES, type FeatureKind } from '../../shared/layout';
+import { FEATURES, type FeatureKind } from '../../../shared/layout';
 import type { Tool } from './FloorPlan';
 
 export interface GridSettings {

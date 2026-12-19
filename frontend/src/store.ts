@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { applyAutoZones, shamianaLayout, type VenueLayout } from '../shared/layout';
-import { makeDevices, makeSampleWedding, makeTables } from '../shared/sample';
-import { ageGroupFromAge, type Constraints, type Device, type Guest, type SolveOutput, type Table } from '../shared/solver';
+import { applyAutoZones, shamianaLayout, type VenueLayout } from '../../shared/layout';
+import { makeDevices, makeSampleWedding, makeTables } from '../../shared/sample';
+import { ageGroupFromAge, type Constraints, type Device, type Guest, type SolveOutput, type Table } from '../../shared/solver';
 
 export interface Wedding {
   name: string;

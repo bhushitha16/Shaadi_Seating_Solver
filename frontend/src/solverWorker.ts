@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { solveLocal, type SolveInput } from '../shared/solver';
+import { solveLocal, type SolveInput } from '../../shared/solver';
 
 self.onmessage = (e: MessageEvent<SolveInput>) => {
   try {

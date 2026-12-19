@@ -1,0 +1,6 @@
+{
+  "name": "shaadi-seating-solver-backend",
+  "private": true,
+  "type": "module",
+  "description": "AWS Amplify Gen 2 backend. Dependencies are installed from the repository root."
+}

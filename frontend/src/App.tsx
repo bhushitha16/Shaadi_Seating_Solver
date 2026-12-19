@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { planToCsv } from '../shared/csv';
-import { FEATURES, nudgeDevice } from '../shared/layout';
-import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../shared/solver';
+import { planToCsv } from '../../shared/csv';
+import { FEATURES, nudgeDevice } from '../../shared/layout';
+import { suggestDevice, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../../shared/solver';
 import { cloudEnabled, solve } from './api';
 import { CanvasToolbar, Legend, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
 import { ChangesPanel } from './components/ChangesPanel';
