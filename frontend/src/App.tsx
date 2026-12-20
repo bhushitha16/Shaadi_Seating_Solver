@@ -236,10 +236,10 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <img className="logo" src="/logo.png" alt="" width="44" height="44" />
-          <h1>Seatora</h1>
+          <h1>Mehfil</h1>
           <span className="brand-divider" aria-hidden="true" />
           <div className="brand-sub">
-            <span className="tagline">Where Every Seat Finds Its Story</span>
+            <span className="tagline">Every guest has a place.</span>
             <input className="wedding-name" value={w.name} onChange={(e) => setWedding((x) => ({ ...x, name: e.target.value }))} aria-label="Wedding name" />
           </div>
         </div>

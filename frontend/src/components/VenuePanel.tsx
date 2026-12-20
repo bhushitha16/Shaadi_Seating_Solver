@@ -4,6 +4,7 @@ import { makeDevices, makeTables } from '../../../shared/sample';
 import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
 import { SEAT_R } from '../seats';
+import { SEATS_MAX, SEATS_MIN } from './VenueInspector';
 
 /** Realistic limits for a wedding venue, in metres. */
 const SIDE_MIN = 8;
@@ -13,6 +14,7 @@ const MAX_RATIO = 4;
 const AREA_PER_GUEST = 0.6;
 /** A table's chairs must stay this far inside the walls, in plan units. */
 const TABLE_CLEARANCE = SEAT_R + 12;
+const TABLES_MAX = 150;
 
 interface Props {
   wedding: Wedding;
@@ -38,8 +40,9 @@ export function VenuePanel(p: Props) {
   const nCoolers = w.devices.length - nHeaters;
 
   const [preset, setPreset] = useState(PRESETS[0].id);
-  const [count, setCount] = useState(Math.max(1, w.tables.length));
-  const [seats, setSeats] = useState(w.tables[0]?.capacity ?? 10);
+  const [countText, setCountText] = useState(String(Math.max(1, w.tables.length)));
+  const [seatsText, setSeatsText] = useState(String(w.tables[0]?.capacity ?? 10));
+  const [arrangeErrors, setArrangeErrors] = useState<string[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
 
@@ -54,6 +57,25 @@ export function VenuePanel(p: Props) {
   };
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
+
+  // ---- tables: count and size are a draft until "Apply and arrange"
+  const arrange = () => {
+    const count = Number(countText);
+    const seats = Number(seatsText);
+    const errors: string[] = [];
+    if (!countText.trim() || !Number.isInteger(count)) errors.push('Tables must be a whole number.');
+    else if (count < 1 || count > TABLES_MAX) errors.push(`Tables must be between 1 and ${TABLES_MAX}.`);
+    if (!seatsText.trim() || !Number.isInteger(seats)) errors.push('Seats each must be a whole number.');
+    else if (seats < SEATS_MIN || seats > SEATS_MAX) errors.push(`Seats each must be between ${SEATS_MIN} and ${SEATS_MAX}.`);
+    if (!errors.length && count * seats < needSeats)
+      errors.push(`${count} tables × ${seats} seats = ${count * seats} seats, but ${needSeats} are needed for ${w.guests.length} guests (a wheelchair counts as 1.5).`);
+    if (errors.length) return setArrangeErrors(errors);
+    const tables = arrangeTables(w.layout, count, seats);
+    if (tables.length < count) return setArrangeErrors([`Only ${tables.length} of ${count} tables fit in this venue. Make the venue larger or use fewer, larger tables.`]);
+    setArrangeErrors([]);
+    p.clearSelection();
+    setTablesMovingDevices(tables, `${tables.length} tables of ${seats} arranged.`);
+  };
 
   // ---- venue size: edited as a draft, checked and applied only on "Apply"
   const [draft, setDraft] = useState({ width: String(toMetres(w.layout.width)), depth: String(toMetres(w.layout.height)) });
@@ -227,29 +249,36 @@ export function VenuePanel(p: Props) {
       <p className="hint">
         {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats · {needSeats} required
       </p>
-      <div className="row gap">
-        <label className="field">
-          Tables
-          <input type="number" min={1} max={150} value={count} onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))} />
-        </label>
-        <label className="field">
-          Seats each
-          <input type="number" min={2} max={24} value={seats} onChange={(e) => setSeats(Math.max(2, Number(e.target.value) || 2))} />
-        </label>
-        <button
-          className="self-end"
-          onClick={() => {
-            const tables = arrangeTables(w.layout, count, seats);
-            p.clearSelection();
-            if (tables.length < count) {
-              edit(() => ({ tables, devices: relocateDevices(w.devices, tables, w.layout).devices }));
-              p.notify('warn', `Only ${tables.length} tables fit in this venue. Increase the venue size or use fewer, larger tables.`);
-            } else setTablesMovingDevices(tables, `${tables.length} tables arranged.`);
-          }}
-        >
-          Auto-arrange
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          arrange();
+        }}
+      >
+        <div className="row gap">
+          <label className="field">
+            Tables
+            <input type="number" inputMode="numeric" step="any" value={countText} aria-invalid={arrangeErrors.length > 0} onChange={(e) => (setCountText(e.target.value), setArrangeErrors([]))} />
+          </label>
+          <label className="field">
+            Seats each
+            <input type="number" inputMode="numeric" step="any" value={seatsText} aria-invalid={arrangeErrors.length > 0} onChange={(e) => (setSeatsText(e.target.value), setArrangeErrors([]))} />
+          </label>
+        </div>
+        <p className="hint">
+          1 to {TABLES_MAX} tables, {SEATS_MIN} to {SEATS_MAX} seats each. Apply replaces the current tables.
+        </p>
+        {arrangeErrors.length > 0 && (
+          <ul className="form-errors" role="alert">
+            {arrangeErrors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        )}
+        <button type="submit" className="primary">
+          Apply and arrange
         </button>
-      </div>
+      </form>
       <button
         className="ghost"
         onClick={() => {

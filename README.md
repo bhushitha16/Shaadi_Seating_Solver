@@ -1,8 +1,8 @@
-# Seatora
+# Mehfil
 
-<img src="frontend/public/logo.png" alt="Seatora logo" width="96" />
+<img src="frontend/public/logo.png" alt="Mehfil logo" width="96" />
 
-*Where Every Seat Finds Its Story.*
+*Every guest has a place.*
 
 **Seat 400 guests at a winter wedding, where everyone wants the table next to the heater (and the young cousins want the cooler by the dance floor).**
 
@@ -10,7 +10,7 @@ Built by **Team Fury** (Bhushitha Nagendra Kumar, M S Vijay Vignesh) for WeMakeD
 
 **Live app:** https://main.d1dxxt7u975znw.amplifyapp.com · Repository: https://github.com/bhushitha16/Shaadi_Seating_Solver · Writeup: [docs/WRITEUP.md](docs/WRITEUP.md)
 
-![Seatora floor plan](docs/screenshots/floor-plan.png)
+![Mehfil floor plan](docs/screenshots/floor-plan.png)
 
 Upload a guest list, draw your venue (or start from a preset), place heaters and coolers, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
 

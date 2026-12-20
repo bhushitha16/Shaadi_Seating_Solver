@@ -403,7 +403,7 @@ button.danger-solid { background: var(--bad); color: #fff; border-color: var(--b
 :root[data-theme='dark'] .device-cooler .ghost-label { fill: #67e8f9; }
 
 
-/* ---- Seatora look: green and gold header, cream background, card panels */
+/* ---- Mehfil look: green and gold header, cream background, card panels */
 .topbar { background: linear-gradient(100deg, #1b3324 0%, #284431 55%, #34503c 100%); padding: 12px 24px; }
 .brand { gap: 14px; }
 .brand h1 { font-family: var(--serif); font-size: 30px; font-weight: 500; letter-spacing: 0.01em; color: #f5ecd7; }

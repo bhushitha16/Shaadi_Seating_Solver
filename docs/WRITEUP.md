@@ -1,4 +1,6 @@
-# Seatora: Where Every Seat Finds Its Story
+# Mehfil: Every guest has a place.
+
+*Mehfil* means a gathering in Hindi and Urdu.
 
 **Team Fury** · WeMakeDevs × AWS Builder Center Winter Hacks (Dec 17–20, 2026)
 
@@ -6,7 +8,7 @@
 - Repository: https://github.com/bhushitha16/Shaadi_Seating_Solver
 - Demo video: _link added on submission_
 
-![Seatora floor plan with a solved 400-guest wedding](screenshots/floor-plan.png)
+![Mehfil floor plan with a solved 400-guest wedding](screenshots/floor-plan.png)
 
 ## The problem
 
@@ -20,7 +22,7 @@ Whoever ends up with the seating chart: a wedding planner or a member of the fam
 
 ## What we built
 
-Seatora is a web app that seats every guest automatically, explains each decision and repairs the plan when things change.
+Mehfil is a web app that seats every guest automatically, explains each decision and repairs the plan when things change.
 
 - **Guest list:** import a CSV or load a 400-guest sample wedding. Each guest has an age group (toddler to elderly 80+), a climate preference (warm, no preference, or cool), and an optional wheelchair flag. Senior citizens and the elderly default to wanting a warm seat.
 - **Venue editor:** set the venue size in metres, and drag and resize the stage, entrances, ramp, dance floor, buffet and pillars. Presets cover a lawn shamiana, a banquet hall and a rooftop terrace. A new size is checked before it is applied: realistic side lengths and proportions, enough floor area for the guests, and room for every table and feature.
@@ -89,4 +91,4 @@ On the live app, a full solve of the 400-guest sample seats every guest with zer
 - Bhushitha Nagendra Kumar
 - M S Vijay Vignesh
 
-<img src="screenshots/phone.png" alt="Seatora on a phone" width="300" />
+<img src="screenshots/phone.png" alt="Mehfil on a phone" width="300" />
