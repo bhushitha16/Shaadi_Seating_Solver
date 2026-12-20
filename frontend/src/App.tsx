@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { planToCsv } from '../../shared/csv';
 import { FEATURES, nudgeDevice } from '../../shared/layout';
 import { climateLabel, seatUnits, suggestDevice, tableClimate, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../../shared/solver';
 import { cloudEnabled, solve } from './api';
-import { CanvasToolbar, Legend, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
+import { CanvasToolbar, Legend, VenueTools, ZoneLegend, type GridSettings } from './components/CanvasToolbar';
 import { ageTag } from './components/AgeSelect';
 import { ChangesPanel } from './components/ChangesPanel';
 import { DetailPanel } from './components/DetailPanel';
@@ -12,6 +12,8 @@ import { GuestsPanel } from './components/GuestsPanel';
 import { VenueInspector } from './components/VenueInspector';
 import { newTableAt, VenuePanel } from './components/VenuePanel';
 import { download, emptyWedding, isPlanStale, newId, sampleWedding, useWedding, type Wedding } from './store';
+
+const SeatView3D = lazy(() => import('./components/SeatView3D'));
 
 type Tab = 'guests' | 'venue' | 'changes';
 
@@ -57,9 +59,9 @@ export default function App() {
   const [zoom, setZoom] = useState(1);
   // side panels can be collapsed to give the floor plan more room
   const [leftOpen, setLeftOpen] = useState(() => localStorage.getItem('shaadi-seating-solver:left') !== 'closed');
-  const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('shaadi-seating-solver:right') === 'open');
+  const [rightOpen, setRightOpen] = useState(() => localStorage.getItem('seatora:right') !== 'closed');
   useEffect(() => localStorage.setItem('shaadi-seating-solver:left', leftOpen ? 'open' : 'closed'), [leftOpen]);
-  useEffect(() => localStorage.setItem('shaadi-seating-solver:right', rightOpen ? 'open' : 'closed'), [rightOpen]);
+  useEffect(() => localStorage.setItem('seatora:right', rightOpen ? 'open' : 'closed'), [rightOpen]);
   // the plan fills whatever space is left
   const planBox = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ w: number; h: number } | undefined>();
@@ -70,6 +72,7 @@ export default function App() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const [view3d, setView3d] = useState<{ guestId?: string } | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('shaadi-seating-solver:theme');
     if (saved === 'light' || saved === 'dark') return saved;
@@ -82,7 +85,6 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('shaadi-seating-solver:theme', theme);
   }, [theme]);
-  const [dismissed, setDismissed] = useState<string[]>([]);
 
   const stale = isPlanStale(w);
   const plan = w.plan;
@@ -181,6 +183,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (view3d) return; // the 3D view handles its own keys
       if (e.key === 'Escape') {
         setTool('select');
         clearSelection();
@@ -218,32 +221,44 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="logo">🔥</span>
-          <div>
-            <h1>Shaadi Seating Solver</h1>
+          <img className="logo" src="/logo.png" alt="" width="44" height="44" />
+          <h1>Seatora</h1>
+          <span className="brand-divider" aria-hidden="true" />
+          <div className="brand-sub">
+            <span className="tagline">Where Every Seat Finds Its Story</span>
             <input className="wedding-name" value={w.name} onChange={(e) => setWedding((x) => ({ ...x, name: e.target.value }))} aria-label="Wedding name" />
           </div>
         </div>
 
         <div className="actions">
-          <button className="primary" disabled={!!busy} onClick={() => run('SOLVE')}>
+          <button className={plan ? 'ghost' : 'primary alt'} disabled={!!busy} onClick={() => run('SOLVE')}>
             {busy === 'SOLVE' ? 'Solving…' : plan ? 'Re-solve' : 'Solve seating'}
+            {plan && <Icon name="refresh" />}
           </button>
-          <button className={`primary alt ${stale && canRepair ? 'pulse' : ''}`} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title={stale ? 'The guest list or venue has changed since this plan was generated' : 'Seat changes without moving other guests'}>
+          <button className={stale && canRepair ? 'primary alt pulse' : 'ghost'} disabled={!!busy || !canRepair} onClick={() => run('REPAIR')} title={stale ? 'The guest list or venue has changed since this plan was generated' : 'Seat changes without moving other guests'}>
             {busy === 'REPAIR' ? 'Repairing…' : 'Repair plan'}
           </button>
-          <button className="ghost" disabled={!plan} onClick={() => download('seating-plan.csv', planToCsv(w.guests, w.tables, plan!.assignment))}>
-            Export CSV
-          </button>
           <button className="ghost" onClick={() => window.print()} disabled={!plan}>
-            Print
+            Print <Icon name="print" />
           </button>
-          <button className="ghost" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-pressed={theme === 'dark'} title="Switch colour theme">
-            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          <button className="ghost icon-btn" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
+            {theme === 'dark' ? (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.5" />
+                <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+              </svg>
+            ) : (
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" />
+              </svg>
+            )}
           </button>
           <details className="menu">
             <summary>⋯</summary>
             <div className="menu-body">
+              <button disabled={!plan} onClick={() => plan && download('seating-plan.csv', planToCsv(w.guests, w.tables, plan.assignment))}>
+                Export seating plan (CSV)
+              </button>
               <button
                 onClick={() => {
                   setWedding(sampleWedding());
@@ -277,12 +292,13 @@ export default function App() {
       <section className="statsbar" hidden={!plan}>
         {stats && !errors.length ? (
           <>
-            <Stat label="Seated" value={`${w.guests.length - unseated}/${w.guests.length}`} />
-            <Stat label="Rule violations" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
-            <Stat label="Warm-seat requests met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
-            <Stat label="Cool-seat requests met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} cool seats` : 'away from heaters'} />
-            <Stat label="Parties seated together" value={`${stats.familiesTogether}/${stats.families}`} />
+            <Stat icon="people" label="Seats filled" value={`${w.guests.length - unseated}/${w.guests.length}`} />
+            <Stat icon="shield" label="Rule violations" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
+            <Stat icon="flame" label="Warm-seat requests met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
+            <Stat icon="snow" label="Cool-seat requests met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} cool seats` : 'away from heaters'} />
+            <Stat icon="star" label="Parties seated together" value={`${stats.familiesTogether}/${stats.families}`} />
             <Stat
+              icon="chip"
               label="Solver"
               value={plan!.solvedBy === 'aws-step-functions' ? 'AWS Step Functions' : 'Browser'}
               sub={`${plan!.runs?.length ?? 1} runs${plan!.elapsedMs ? ` · ${(plan!.elapsedMs / 1000).toFixed(1)}s` : ''}`}
@@ -305,21 +321,11 @@ export default function App() {
           </button>
         </div>
       )}
-      {plan?.diagnostics
-        .filter((d) => d.level === 'error' || !dismissed.includes(d.message))
-        .map((d, i) => (
-          <div key={i} className={`banner ${d.level}`}>
-            <span>
-              
-              {d.message}
-            </span>
-            {d.level !== 'error' && (
-              <button className="icon dismiss" onClick={() => setDismissed((x) => [...x, d.message])} aria-label="Dismiss">
-                ✕
-              </button>
-            )}
-          </div>
-        ))}
+      {errors.map((d, i) => (
+        <div key={i} className="banner error">
+          <span>{d.message}</span>
+        </div>
+      ))}
 
       {!plan && (
         <div className="guide">
@@ -349,7 +355,7 @@ export default function App() {
 
       <main
         className={`layout ${leftOpen ? '' : 'left-closed'} ${rightOpen ? '' : 'right-closed'}`}
-        style={{ '--left': leftOpen ? '300px' : '0px', '--right': rightOpen ? '280px' : '0px' } as React.CSSProperties}
+        style={{ '--left': leftOpen ? '300px' : '0px', '--right': rightOpen ? '300px' : '0px' } as React.CSSProperties}
       >
         <aside className="sidebar" aria-hidden={!leftOpen}>
           <nav className="tabs">
@@ -382,6 +388,7 @@ export default function App() {
               onRemoveApart={(i) => edit((x) => ({ constraints: { ...x.constraints, keepApart: x.constraints.keepApart.filter((_, k) => k !== i) } }))}
             />
           )}
+          {tab === 'venue' && <VenueTools tool={tool} setTool={setTool} grid={grid} setGrid={setGrid} />}
           {tab === 'venue' && (
             <VenuePanel
               wedding={w}
@@ -421,10 +428,6 @@ export default function App() {
         <section className="canvas">
           <CanvasToolbar
             editing={tab === 'venue'}
-            tool={tool}
-            setTool={setTool}
-            grid={grid}
-            setGrid={setGrid}
             zoom={zoom}
             setZoom={setZoom}
             showGlow={showGlow}
@@ -433,11 +436,12 @@ export default function App() {
             rightOpen={rightOpen}
             toggleLeft={() => setLeftOpen((v) => !v)}
             toggleRight={() => setRightOpen((v) => !v)}
+            onOpen3D={plan ? () => setView3d({}) : undefined}
           />
           {tab === 'venue' && tool !== 'select' && (
             <div className="placing-hint">
               Click the plan to place {tool === 'table' ? 'a table' : tool === 'heater' ? 'a heater' : tool === 'cooler' ? 'a cooler' : `the ${FEATURES[tool].label.toLowerCase()}`}.
-               <button className="linkish" onClick={() => setTool('select')}>Done (Esc)</button>
+               {' '}<button className="linkish" onClick={() => setTool('select')}>Done (Esc)</button>
             </div>
           )}
           {busy && (
@@ -486,7 +490,7 @@ export default function App() {
             onPlace={place}
           />
           </div>
-          {tab === 'venue' ? <ZoneLegend /> : <Legend />}
+          {!rightOpen && (tab === 'venue' ? <ZoneLegend /> : <Legend />)}
         </section>
 
         <aside className="details" aria-hidden={!rightOpen}>
@@ -505,11 +509,21 @@ export default function App() {
               onSetAgeGroup={setAgeGroup}
               onRemoveGuest={cancelGuest}
               allowRemove={tab === 'changes'}
+              onViewSeat={(id) => setView3d({ guestId: id })}
             />
           )}
+          <div className="side-legend">
+            <h3>Legend</h3>
+            {tab === 'venue' ? <ZoneLegend /> : <Legend />}
+          </div>
         </aside>
       </main>
 
+      {view3d && (
+        <Suspense fallback={<div className="seat-view loading">Loading 3D view…</div>}>
+          <SeatView3D wedding={w} guestId={view3d.guestId} dark={theme === 'dark'} onClose={() => setView3d(null)} />
+        </Suspense>
+      )}
       <PrintView wedding={w} />
 
       {toast && (
@@ -521,9 +535,34 @@ export default function App() {
   );
 }
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' | 'bad' }) {
+const ICONS: Record<string, { d: string; fill?: boolean }> = {
+  people: { d: 'M16 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 2c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm8 0h-1.1c1.2.9 2.1 2.1 2.1 4v3h7v-3c0-2.7-5.3-4-8-4z', fill: true },
+  shield: { d: 'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6z', fill: true },
+  flame: { d: 'M13.5 1s1 3.5-1.5 6c-1.6 1.6-4 3.4-4 7a4 4 0 0 0 8 0c0-1.3-.5-2.4-1-3 2 .5 3 2.6 3 4.5A6 6 0 0 1 12 22a7 7 0 0 1-7-7c0-6 8.5-8 8.5-14z', fill: true },
+  snow: { d: 'M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9 4l3 2 3-2M9 20l3-2 3 2M3.5 10.5l3-.5-1-3M20.5 10.5l-3-.5 1-3M3.5 13.5l3 .5-1 3M20.5 13.5l-3 .5 1 3' },
+  star: { d: 'M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z', fill: true },
+  chip: { d: 'M7 7h10v10H7zM10 2v3M14 2v3M10 19v3M14 19v3M2 10h3M2 14h3M19 10h3M19 14h3M10 10h4v4h-4z' },
+  refresh: { d: 'M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4' },
+  print: { d: 'M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z' },
+};
+
+function Icon({ name, size = 16 }: { name: string; size?: number }) {
+  const i = ICONS[name];
+  return (
+    <svg className="ico" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill={i.fill ? 'currentColor' : 'none'} stroke={i.fill ? 'none' : 'currentColor'} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+      <path d={i.d} />
+    </svg>
+  );
+}
+
+function Stat({ icon, label, value, sub, tone }: { icon?: string; label: string; value: string; sub?: string; tone?: 'good' | 'bad' }) {
   return (
     <div className={`stat ${tone ?? ''}`}>
+      {icon && (
+        <span className="stat-icon">
+          <Icon name={icon} size={24} />
+        </span>
+      )}
       <div className="stat-value">{value}</div>
       <div className="stat-text">
         <div className="stat-label">{label}</div>

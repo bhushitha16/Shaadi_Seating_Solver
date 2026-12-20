@@ -1,4 +1,4 @@
-# Shaadi Seating Solver: writeup (draft)
+# Seatora: writeup (draft)
 
 > Fill in the TODOs (team, links, final numbers from the deployed run) before submitting.
 

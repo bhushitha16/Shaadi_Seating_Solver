@@ -14,6 +14,8 @@ interface Props {
   onRemoveGuest: (id: string) => void;
   /** only the Late RSVPs tab can cancel guests */
   allowRemove: boolean;
+  /** open the 3D view from this guest's seat */
+  onViewSeat?: (id: string) => void;
 }
 
 export function DetailPanel(p: Props) {
@@ -95,6 +97,11 @@ export function DetailPanel(p: Props) {
               ))}
             </select>
           </label>
+          {p.onViewSeat && w.plan?.assignment[guest.id] && (
+            <button className="primary view-seat" onClick={() => p.onViewSeat!(guest.id)}>
+              View in 3D
+            </button>
+          )}
           <h4>Seating notes</h4>
           <ul className="reasons">
             {(w.plan?.reasons[guest.id] ?? ['Not yet seated.']).map((r, i) => (

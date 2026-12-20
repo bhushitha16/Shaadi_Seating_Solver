@@ -11,10 +11,6 @@ export interface GridSettings {
 interface Props {
   /** Venue tab: show the building tools. Other tabs: view-only (reach + zoom). */
   editing: boolean;
-  tool: Tool;
-  setTool: (t: Tool) => void;
-  grid: GridSettings;
-  setGrid: (g: GridSettings) => void;
   zoom: number;
   setZoom: (z: number) => void;
   showGlow: boolean;
@@ -23,89 +19,83 @@ interface Props {
   rightOpen: boolean;
   toggleLeft: () => void;
   toggleRight: () => void;
+  /** open the 3D view; absent until there is a plan */
+  onOpen3D?: () => void;
 }
 
 const FEATURE_ORDER: FeatureKind[] = ['stage', 'entrance', 'ramp', 'dance_floor', 'buffet', 'pillar'];
 
 export function CanvasToolbar(p: Props) {
-  const isFeature = (t: Tool): t is FeatureKind => t in FEATURES;
-  const btn = (t: Tool, icon: string, label: string, key?: string) => (
-    <button className={`tb ${p.tool === t ? 'on' : ''}`} onClick={() => p.setTool(p.tool === t && t !== 'select' ? 'select' : t)} title={`${label}${key ? ` (${key})` : ''}`} aria-pressed={p.tool === t}>
-      {icon && <span className="tb-icon">{icon}</span>}
-      <span className="tb-label">{label}</span>
-    </button>
-  );
-
   return (
-    <div className="canvas-toolbar" role="toolbar" aria-label="Floor plan tools">
-      <div className="tb-group">
-        <button className={`tb ${p.leftOpen ? 'on' : ''}`} onClick={p.toggleLeft} title={p.leftOpen ? 'Hide side panel' : 'Show side panel'} aria-pressed={p.leftOpen}>
-          <span className="tb-icon">◧</span>
-          <span className="tb-label">Panel</span>
-        </button>
-      </div>
-      {!p.editing && <span className="tb-note">Layout is locked. Edit it on the Venue tab.</span>}
-      {p.editing && (
-      <div className="tb-group">
-        {btn('select', '', 'Select', 'Esc')}
-        {btn('heater', '', 'Heater')}
-        {btn('cooler', '', 'Cooler')}
-        {btn('table', '', 'Table')}
-        <select
-          className={`tb-select ${isFeature(p.tool) ? 'on' : ''}`}
-          value={isFeature(p.tool) ? p.tool : ''}
-          onChange={(e) => p.setTool((e.target.value || 'select') as Tool)}
-          aria-label="Add a venue feature"
-        >
-          <option value="">Add feature</option>
-          {FEATURE_ORDER.map((k) => (
-            <option key={k} value={k}>
-              {FEATURES[k].label}
-            </option>
-          ))}
-        </select>
-      </div>
-      )}
+    <div className="canvas-toolbar" role="toolbar" aria-label="Floor plan view">
+      <button className={`tb ${p.leftOpen ? 'on' : ''}`} onClick={p.toggleLeft} title={p.leftOpen ? 'Hide side panel' : 'Show side panel'} aria-pressed={p.leftOpen}>
+        <span className="tb-icon">◧</span>
+        <span className="tb-label">Panel</span>
+      </button>
+      <span className="tb-note">{p.editing ? 'Editing layout. Drag items to move them.' : 'Layout is locked. Edit it on the Venue tab.'}</span>
 
-      {p.editing && (
-      <div className="tb-group">
-        <button className={`tb ${p.grid.show ? 'on' : ''}`} onClick={() => p.setGrid({ ...p.grid, show: !p.grid.show })} title="Show grid (G)" aria-pressed={p.grid.show}>
-          <span className="tb-icon">▦</span>
-          <span className="tb-label">Grid</span>
-        </button>
-        <button className={`tb ${p.grid.snap ? 'on' : ''}`} onClick={() => p.setGrid({ ...p.grid, snap: !p.grid.snap })} title="Snap to grid (S)" aria-pressed={p.grid.snap}>
-          <span className="tb-icon">⌖</span>
-          <span className="tb-label">Snap</span>
-        </button>
-        <select className="tb-select small" value={p.grid.size} onChange={(e) => p.setGrid({ ...p.grid, size: Number(e.target.value) })} aria-label="Grid size">
-          <option value={0.5}>0.5 m</option>
-          <option value={1}>1 m</option>
-          <option value={2}>2 m</option>
-        </select>
-      </div>
-      )}
-
-      <div className="tb-group">
+      <div className="tb-right">
+        {p.onOpen3D && (
+          <button className="tb tb-3d" onClick={p.onOpen3D} title="Explore the venue in 3D">
+            <span className="tb-label">3D view</span>
+          </button>
+        )}
         <button className={`tb ${p.showGlow ? 'on' : ''}`} onClick={() => p.setShowGlow(!p.showGlow)} title="Show heater and cooler range" aria-pressed={p.showGlow}>
           <span className="tb-icon">◎</span>
           <span className="tb-label">Range</span>
         </button>
-      </div>
-
-      <div className="tb-group zoom">
         <button className={`tb ${p.rightOpen ? 'on' : ''}`} onClick={p.toggleRight} title={p.rightOpen ? 'Hide details' : 'Show details'} aria-pressed={p.rightOpen}>
           <span className="tb-icon">◨</span>
           <span className="tb-label">Details</span>
         </button>
-        <button className="tb" onClick={() => p.setZoom(Math.max(0.6, Math.round((p.zoom - 0.2) * 10) / 10))} title="Zoom out" aria-label="Zoom out">
-          −
-        </button>
-        <button className="tb zoom-value" onClick={() => p.setZoom(1)} title="Fit to width">
-          {Math.round(p.zoom * 100)}%
-        </button>
-        <button className="tb" onClick={() => p.setZoom(Math.min(2.5, Math.round((p.zoom + 0.2) * 10) / 10))} title="Zoom in" aria-label="Zoom in">
-          +
-        </button>
+        <div className="zoom-group" role="group" aria-label="Zoom">
+          <button className="tb" onClick={() => p.setZoom(Math.max(0.6, Math.round((p.zoom - 0.2) * 10) / 10))} title="Zoom out" aria-label="Zoom out">
+            −
+          </button>
+          <button className="tb zoom-value" onClick={() => p.setZoom(1)} title="Fit to window">
+            {Math.round(p.zoom * 100)}%
+          </button>
+          <button className="tb" onClick={() => p.setZoom(Math.min(2.5, Math.round((p.zoom + 0.2) * 10) / 10))} title="Zoom in" aria-label="Zoom in">
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Building tools for the Venue tab, shown in the side panel. */
+export function VenueTools(p: { tool: Tool; setTool: (t: Tool) => void; grid: GridSettings; setGrid: (g: GridSettings) => void }) {
+  const pick = (t: Tool) => p.setTool(p.tool === t && t !== 'select' ? 'select' : t);
+  const tool = (t: Tool, label: string, key?: string) => (
+    <button key={t} className={`vt ${p.tool === t ? 'on' : ''}`} onClick={() => pick(t)} aria-pressed={p.tool === t} title={key ? `${label} (${key})` : label}>
+      {label}
+    </button>
+  );
+  return (
+    <div className="venue-tools">
+      <h4>Add to plan</h4>
+      <div className="vt-grid">
+        {tool('select', 'Select', 'Esc')}
+        {tool('table', 'Table')}
+        {tool('heater', 'Heater')}
+        {tool('cooler', 'Cooler')}
+      </div>
+      <h4>Venue features</h4>
+      <div className="vt-grid">{FEATURE_ORDER.map((k) => tool(k, FEATURES[k].label))}</div>
+      <h4>Grid</h4>
+      <div className="vt-row">
+        <label className="check">
+          <input type="checkbox" checked={p.grid.show} onChange={() => p.setGrid({ ...p.grid, show: !p.grid.show })} /> Show
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={p.grid.snap} onChange={() => p.setGrid({ ...p.grid, snap: !p.grid.snap })} /> Snap tables
+        </label>
+        <select value={p.grid.size} onChange={(e) => p.setGrid({ ...p.grid, size: Number(e.target.value) })} aria-label="Grid size">
+          <option value={0.5}>0.5 m</option>
+          <option value={1}>1 m</option>
+          <option value={2}>2 m</option>
+        </select>
       </div>
     </div>
   );

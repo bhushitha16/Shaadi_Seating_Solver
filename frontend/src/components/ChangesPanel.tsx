@@ -120,34 +120,43 @@ export function ChangesPanel({ wedding: w, busy, onAddGuests, onCancelGuest, onR
             Load example: Gupta family (6 guests)
           </button>
         )}
-        <div className="row gap">
-          <input className="grow" placeholder="Party name" value={family} onChange={(e) => setFamily(e.target.value)} />
+        <div className="rsvp-head">
+          <input placeholder="Party name" value={family} onChange={(e) => setFamily(e.target.value)} aria-label="Party name" />
           <select value={side} onChange={(e) => setSide(e.target.value as Side)} aria-label="Side">
             <option value="bride">Bride's side</option>
             <option value="groom">Groom's side</option>
           </select>
         </div>
         {rows.map((r, i) => (
-          <div className="row gap member" key={i}>
-            <input className="grow" placeholder="Name" value={r.name} onChange={(e) => set(i, { name: e.target.value })} />
-            <AgeSelect
-              compact
-              value={r.ageGroup}
-              onChange={(a) => set(i, { ageGroup: a, heater: (a === 'senior' || a === 'elderly') && r.heater === 'neutral' ? 'prefer' : r.heater })}
-            />
-            <label className="check" title="Uses a wheelchair">
-              <input type="checkbox" checked={r.wheelchair} onChange={(e) => set(i, { wheelchair: e.target.checked })} />♿
-            </label>
-            <select value={r.heater} onChange={(e) => set(i, { heater: e.target.value as HeaterPref })} aria-label="Climate preference">
-              <option value="prefer">Warm</option>
-              <option value="neutral">Any</option>
-              <option value="avoid">Cool</option>
-            </select>
+          <div className="rsvp-member" key={i}>
+            <div className="rsvp-name">
+              <input placeholder={`Guest ${i + 1} name`} value={r.name} onChange={(e) => set(i, { name: e.target.value })} aria-label={`Guest ${i + 1} name`} />
+              {rows.length > 1 && (
+                <button className="icon" onClick={() => setRows((rs) => rs.filter((_, k) => k !== i))} aria-label={`Remove guest ${i + 1}`} title="Remove">
+                  ✕
+                </button>
+              )}
+            </div>
+            <div className="rsvp-opts">
+              <AgeSelect
+                compact
+                value={r.ageGroup}
+                onChange={(a) => set(i, { ageGroup: a, heater: (a === 'senior' || a === 'elderly') && r.heater === 'neutral' ? 'prefer' : r.heater })}
+              />
+              <select value={r.heater} onChange={(e) => set(i, { heater: e.target.value as HeaterPref })} aria-label="Climate preference">
+                <option value="prefer">Warm</option>
+                <option value="neutral">Any</option>
+                <option value="avoid">Cool</option>
+              </select>
+              <label className="check" title="Uses a wheelchair">
+                <input type="checkbox" checked={r.wheelchair} onChange={(e) => set(i, { wheelchair: e.target.checked })} /> Wheelchair
+              </label>
+            </div>
           </div>
         ))}
-        <div className="row gap">
+        <div className="row gap rsvp-actions">
           <button className="ghost" onClick={() => setRows((rs) => [...rs, blank()])}>
-            Add row
+            Add another guest
           </button>
           <button disabled={!valid.length} onClick={add}>
             Add {valid.length || ''} guest{valid.length === 1 ? '' : 's'}

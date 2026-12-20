@@ -2,8 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import { deviceSpotFree, FEATURES, toMetres, UNITS_PER_METRE, type Feature, type FeatureKind } from '../../../shared/layout';
 import type { GridSettings } from './CanvasToolbar';
 import { ageTag } from './AgeSelect';
-import { ageRank, AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../../shared/solver';
+import { AVOID_OK, COOL_THRESHOLD, seatUnits, tableClimate, WARM_THRESHOLD, type DeviceSuggestion, type Guest } from '../../../shared/solver';
 import type { Wedding } from '../store';
+import { guestsByTable, SEAT_R, TABLE_R } from '../seats';
 
 /** What a click on empty floor does. */
 export type Tool = 'select' | 'heater' | 'cooler' | 'table' | FeatureKind;
@@ -39,8 +40,6 @@ interface Props {
   onPlace: (tool: Exclude<Tool, 'select'>, x: number, y: number) => void;
 }
 
-const TABLE_R = 27;
-const SEAT_R = 39;
 
 export function seatColor(g: Guest, climate: number): string {
   const warm = Math.max(0, climate);
@@ -50,9 +49,21 @@ export function seatColor(g: Guest, climate: number): string {
 }
 
 /** cool blue ← slate → warm amber */
-function tableFill(c: number, dark = false): string {
-  const mid = dark ? [40, 40, 40] : [226, 232, 240];
-  const end = c >= 0 ? (dark ? [176, 92, 30] : [253, 186, 116]) : dark ? [20, 96, 140] : [147, 210, 245];
+/** A closed ring with a sine-wave edge, centred on (cx, cy); used for the airflow animation. */
+function wavyRing(cx: number, cy: number, r: number, waves: number, depth: number): string {
+  const steps = waves * 8;
+  let d = '';
+  for (let i = 0; i <= steps; i++) {
+    const t = (i / steps) * Math.PI * 2;
+    const rr = r * (1 + depth * Math.sin(waves * t));
+    d += `${i ? 'L' : 'M'}${(cx + rr * Math.cos(t)).toFixed(1)} ${(cy + rr * Math.sin(t)).toFixed(1)}`;
+  }
+  return d + 'Z';
+}
+
+export function tableFill(c: number, dark = false): string {
+  const mid = dark ? [40, 40, 40] : [241, 233, 219];
+  const end = c >= 0 ? (dark ? [176, 92, 30] : [246, 190, 138]) : dark ? [20, 96, 140] : [176, 216, 232];
   const k = Math.abs(c);
   return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
 }
@@ -75,16 +86,7 @@ export function FloorPlan(p: Props) {
   const moved = useMemo(() => new Set(diff?.moved ?? []), [diff]);
   const added = useMemo(() => new Set(diff?.added ?? []), [diff]);
 
-  const byTable = useMemo(() => {
-    const m = new Map<string, Guest[]>();
-    const ids = new Set(w.tables.map((t) => t.id));
-    for (const g of w.guests) {
-      const t = assignment[g.id];
-      if (t && ids.has(t)) m.set(t, [...(m.get(t) ?? []), g]);
-    }
-    for (const list of m.values()) list.sort((a, b) => a.partyId.localeCompare(b.partyId) || ageRank(b) - ageRank(a));
-    return m;
-  }, [w.guests, w.tables, assignment]);
+  const byTable = useMemo(() => guestsByTable(w.guests, w.tables, assignment), [w.guests, w.tables, assignment]);
 
   const climate = useMemo(() => new Map(w.tables.map((t) => [t.id, tableClimate(t, w.devices)])), [w.tables, w.devices]);
 
@@ -284,7 +286,7 @@ export function FloorPlan(p: Props) {
             <g key={d.id}>
               <circle cx={d.x} cy={d.y} r={d.radius} fill={`url(#glow-${d.kind})`} className="glow-breathe" />
               {['d0', 'd1', 'd2'].map((k) => (
-                <circle key={k} cx={d.x} cy={d.y} r={d.radius} className={`airflow airflow-${d.kind} ${k}`} />
+                <path key={k} d={wavyRing(d.x, d.y, d.radius, d.kind === 'heater' ? 10 : 14, d.kind === 'heater' ? 0.07 : 0.05)} className={`airflow airflow-${d.kind} ${k}`} />
               ))}
             </g>
           ))}

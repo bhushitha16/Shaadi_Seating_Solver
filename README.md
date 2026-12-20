@@ -1,4 +1,8 @@
-# 🔥 Shaadi Seating Solver
+# Seatora
+
+<img src="frontend/public/logo.png" alt="Seatora logo" width="96" />
+
+*Where Every Seat Finds Its Story.*
 
 **Seat 400 guests at a winter wedding, where everyone wants the table next to the heater (and the young cousins want the cooler by the dance floor).**
 

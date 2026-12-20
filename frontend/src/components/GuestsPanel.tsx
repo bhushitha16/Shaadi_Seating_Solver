@@ -17,7 +17,11 @@ interface Props {
 
 type Filter = 'all' | 'prefer' | 'avoid' | 'wheelchair' | 'elderly' | 'children' | 'cold';
 
-export const HEATER_LABEL: Record<HeaterPref, string> = { prefer: 'Warm (near a heater)', neutral: 'No preference', avoid: 'Cool (away from heaters)' };
+export const HEATER_LABEL: Record<HeaterPref, string> = {
+  prefer: 'Warm (near a heater)',
+  neutral: 'No preference',
+  avoid: 'Cool (away from heaters)',
+};
 
 export function GuestsPanel(p: Props) {
   const { wedding: w } = p;
@@ -30,7 +34,11 @@ export function GuestsPanel(p: Props) {
   const tableName = useMemo(() => new Map(w.tables.map((t) => [t.id, t.name])), [w.tables]);
   const byName = useMemo(() => new Map(w.guests.map((g) => [g.name.toLowerCase(), g.id])), [w.guests]);
   const byId = useMemo(
-    () => new Map<string, Guest>([...(w.cancelled ?? []).map((g) => [g.id, { ...g, name: `${g.name} (cancelled)` }] as [string, Guest]), ...w.guests.map((g) => [g.id, g] as [string, Guest])]),
+    () =>
+      new Map<string, Guest>([
+        ...(w.cancelled ?? []).map((g) => [g.id, { ...g, name: `${g.name} (cancelled)` }] as [string, Guest]),
+        ...w.guests.map((g) => [g.id, g] as [string, Guest]),
+      ]),
     [w.guests, w.cancelled],
   );
 
@@ -70,31 +78,16 @@ export function GuestsPanel(p: Props) {
 
   return (
     <div className="panel">
-      <div className="row gap wrap">
-        <button onClick={() => fileRef.current?.click()}>Import CSV</button>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-        <button className="ghost" onClick={() => download('guests.csv', guestsToCsv(w.guests, w.constraints.keepApart))}>
-          Export CSV
-        </button>
-        <a className="small-link" href="data:text/csv;charset=utf-8,name%2Cparty_id%2Cside%2Cage_group%2Cwheelchair%2Cheater%2Cknows%2Ckeep_apart_from%0AKamla%20Devi%20Sharma%2CSHARMA-1%2Cbride%2Celderly%2Cno%2C%2C%2C%0ARakesh%20Sharma%2CSHARMA-2%2Cbride%2Cmiddle-aged%2Cno%2Cavoid%2C%2CSuresh%20Mathur%0ASuresh%20Mathur%2CMATHUR-1%2Cgroom%2Cmiddle-aged%2Cno%2C%2C%2C%0A" download="guest-template.csv">
-          CSV template
-        </a>
-      </div>
-
-      <p className="hint">
-        <b>{w.guests.length}</b> guests · <b>{counts.prefer}</b> warm requests · <b>{counts.avoid}</b> cool requests
-      </p>
-
       <div className="row gap">
-        <input className="grow" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="grow" type="search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="guest-filter" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Filter guests">
-          <option value="all">All guests</option>
-          <option value="prefer">Warm requested</option>
-          <option value="cold">Warm request not met</option>
-          <option value="avoid">Cool requested</option>
-          <option value="elderly">Senior citizens and 80+</option>
+          <option value="all">All</option>
+          <option value="prefer">Warm ({counts.prefer})</option>
+          <option value="cold">Warm, not met</option>
+          <option value="avoid">Cool ({counts.avoid})</option>
+          <option value="elderly">Seniors and 80+</option>
           <option value="children">Children</option>
-          <option value="wheelchair">Wheelchair users</option>
+          <option value="wheelchair">Wheelchair</option>
         </select>
       </div>
 
@@ -102,15 +95,14 @@ export function GuestsPanel(p: Props) {
         {list.slice(0, 300).map((g) => (
           <li key={g.id} className={p.selectedGuest === g.id ? 'sel' : ''} onClick={() => p.onSelectGuest(g.id)}>
             <div className="gname">
-              {g.name}
-              <span className="muted">
-                {ageTag(g)}
-                {g.wheelchair ? ' ♿' : ''}
+              <span className="gtitle">
+                {g.name}
+                {g.wheelchair ? <span className="muted"> ♿</span> : null}
               </span>
-              <div className="muted tiny">
-                {g.partyId} · {g.side}
+              <span className="muted tiny">
+                {ageTag(g).replace(/^ · /, '')}
                 {w.plan?.assignment[g.id] ? ` · ${tableName.get(w.plan.assignment[g.id]) ?? ''}` : ''}
-              </div>
+              </span>
             </div>
             <select
               className={`pref pref-${g.heater}`}
@@ -129,39 +121,61 @@ export function GuestsPanel(p: Props) {
         {!list.length && <li className="muted">No matching guests.</li>}
       </ul>
 
-      <h3>Keep apart</h3>
-      <p className="hint">Guests who must not be seated at the same table.</p>
-      <ul className="apart-list">
-        {w.constraints.keepApart.map(([a, b], i) => (
-          <li key={i}>
-            <span>
-              {byId.get(a)?.name ?? a} ⟷ {byId.get(b)?.name ?? b}
-            </span>
-            <button className="icon" onClick={() => p.onRemoveApart(i)} aria-label="Remove rule">
-              ✕
-            </button>
-          </li>
-        ))}
-      </ul>
-      <datalist id="guest-names">
-        {w.guests.map((g) => (
-          <option key={g.id} value={g.name} />
-        ))}
-      </datalist>
-      <div className="row gap">
-        <input className="grow" list="guest-names" placeholder="Guest A" value={apartA} onChange={(e) => setApartA(e.target.value)} />
-        <input className="grow" list="guest-names" placeholder="Guest B" value={apartB} onChange={(e) => setApartB(e.target.value)} />
-        <button
-          disabled={!byName.get(apartA.toLowerCase()) || !byName.get(apartB.toLowerCase()) || apartA.toLowerCase() === apartB.toLowerCase()}
-          onClick={() => {
-            p.onAddApart(byName.get(apartA.toLowerCase())!, byName.get(apartB.toLowerCase())!);
-            setApartA('');
-            setApartB('');
-          }}
-        >
-          Add
-        </button>
-      </div>
+      <details className="section">
+        <summary>
+          Keep apart
+          {w.constraints.keepApart.length ? ` (${w.constraints.keepApart.length})` : ''}
+        </summary>
+        <ul className="apart-list">
+          {w.constraints.keepApart.map(([a, b], i) => (
+            <li key={i}>
+              <span>
+                {byId.get(a)?.name ?? a} ⟷ {byId.get(b)?.name ?? b}
+              </span>
+              <button className="icon" onClick={() => p.onRemoveApart(i)} aria-label="Remove rule">
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+        <datalist id="guest-names">
+          {w.guests.map((g) => (
+            <option key={g.id} value={g.name} />
+          ))}
+        </datalist>
+        <div className="row gap">
+          <input className="grow" list="guest-names" placeholder="Guest A" value={apartA} onChange={(e) => setApartA(e.target.value)} />
+          <input className="grow" list="guest-names" placeholder="Guest B" value={apartB} onChange={(e) => setApartB(e.target.value)} />
+          <button
+            disabled={!byName.get(apartA.toLowerCase()) || !byName.get(apartB.toLowerCase()) || apartA.toLowerCase() === apartB.toLowerCase()}
+            onClick={() => {
+              p.onAddApart(byName.get(apartA.toLowerCase())!, byName.get(apartB.toLowerCase())!);
+              setApartA('');
+              setApartB('');
+            }}
+          >
+            Add
+          </button>
+        </div>
+      </details>
+
+      <details className="section">
+        <summary>Import / export</summary>
+        <div className="row gap wrap">
+          <button onClick={() => fileRef.current?.click()}>Import CSV</button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          <button className="ghost" onClick={() => download('guests.csv', guestsToCsv(w.guests, w.constraints.keepApart))}>
+            Export CSV
+          </button>
+          <a
+            className="small-link"
+            href="data:text/csv;charset=utf-8,name%2Cparty_id%2Cside%2Cage_group%2Cwheelchair%2Cheater%2Cknows%2Ckeep_apart_from%0AKamla%20Devi%20Sharma%2CSHARMA-1%2Cbride%2Celderly%2Cno%2C%2C%2C%0ARakesh%20Sharma%2CSHARMA-2%2Cbride%2Cmiddle-aged%2Cno%2Cavoid%2C%2CSuresh%20Mathur%0ASuresh%20Mathur%2CMATHUR-1%2Cgroom%2Cmiddle-aged%2Cno%2C%2C%2C%0A"
+            download="guest-template.csv"
+          >
+            CSV template
+          </a>
+        </div>
+      </details>
     </div>
   );
 }
