@@ -68,7 +68,7 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (browser solver)
-npm test             # 43 tests (solver, layouts, CSV)
+npm test             # 44 tests (solver, layouts, CSV)
 npm run typecheck    # frontend and backend
 npm run sample       # regenerate sample-data/*.csv
 ```
@@ -85,6 +85,8 @@ npm run dev          # the app now solves on AWS Step Functions
 For a public URL, either connect the repo in the AWS Amplify console (**Create new app → GitHub → this repo/branch**; `amplify.yml` then builds the backend and frontend on every push), or run `npm run build` and upload the contents of `frontend/dist` as a manual deployment. The live app above is a manual deployment of `frontend/dist`.
 
 ## Guest CSV format
+
+Use **⋯ → Download CSV template** in the header (or **CSV template** in the Guests tab) to get a file with these columns and example rows.
 
 | column | example | notes |
 |---|---|---|

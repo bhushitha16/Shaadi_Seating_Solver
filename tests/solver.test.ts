@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
-import { guestsToCsv, parseGuestsCsv } from '../shared/csv';
+import { guestsToCsv, guestTemplateCsv, parseGuestsCsv, TEMPLATE_HEADER } from '../shared/csv';
 import { applyAutoZones, arrangeTables, deviceSpotFree, relocateDevices, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
 import {
   BESIDE_HEATER,
@@ -170,6 +170,17 @@ describe('heater advisor', () => {
 });
 
 describe('csv', () => {
+  it('guest template has the import columns and imports cleanly', () => {
+    const csv = guestTemplateCsv();
+    expect(csv.split('\n')[0]).toBe(TEMPLATE_HEADER.join(','));
+    const parsed = parseGuestsCsv(csv);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.guests).toHaveLength(5);
+    expect(parsed.guests[0]).toMatchObject({ name: 'Kamla Devi Sharma', wheelchair: true, ageGroup: 'elderly', heater: 'prefer' });
+    expect(parsed.guests.find((g) => g.name === 'Suresh Mathur')).toMatchObject({ heater: 'avoid', ageGroup: 'senior' });
+    expect(parsed.keepApart).toHaveLength(1);
+  });
+
   it('round-trips guests and the keep-apart pair', () => {
     const csv = guestsToCsv(sample.guests, sample.constraints.keepApart);
     const parsed = parseGuestsCsv(csv);

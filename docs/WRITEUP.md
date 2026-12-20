@@ -24,7 +24,7 @@ Whoever ends up with the seating chart: a wedding planner or a member of the fam
 
 Mehfil is a web app that seats every guest automatically, explains each decision and repairs the plan when things change.
 
-- **Guest list:** import a CSV or load a 400-guest sample wedding. Each guest has an age group (toddler to elderly 80+), a climate preference (warm, no preference, or cool), and an optional wheelchair flag. Senior citizens and the elderly default to wanting a warm seat.
+- **Guest list:** download a CSV template with the required columns, fill it in Excel or Google Sheets and import it, or load a 400-guest sample wedding. Each guest has an age group (toddler to elderly 80+), a climate preference (warm, no preference, or cool), and an optional wheelchair flag. Senior citizens and the elderly default to wanting a warm seat.
 - **Venue editor:** set the venue size in metres, and drag and resize the stage, entrances, ramp, dance floor, buffet and pillars. Presets cover a lawn shamiana, a banquet hall and a rooftop terrace. A new size is checked before it is applied: realistic side lengths and proportions, enough floor area for the guests, and room for every table and feature.
 - **Heaters and coolers:** place them on the plan. Each table's warmth is calculated from its distance to every device, and the plan shows each device's reach.
 - **Solve:** zero hard-rule breaks. Table capacity is respected, with a wheelchair counting as 1.5 seats. Wheelchair users sit at accessible tables, and guests marked "keep apart" sit at different tables. Warm seats go first to wheelchair users and guests over 80, then to guests over 65, then to everyone else. Families stay together, and toddlers are kept off the table right beside a heater.
@@ -32,7 +32,7 @@ Mehfil is a web app that seats every guest automatically, explains each decision
 - **Late RSVP and Repair:** add a late family and press Repair plan. The new guests are seated while as few existing guests as possible move, so printed place cards stay valid. The app reports how many guests were added, moved and left unchanged.
 - **Climate advisor:** suggests where one more rented heater or cooler would satisfy the most guests.
 - **Interactive 3D view:** the solved plan as a 3D venue. Click a guest, table, heater or cooler to fly to it and see its details. Choose "Sit here" for a 360° view from any guest's seat.
-- **Print and export:** a two-page print (floor plan, then table-by-table guest lists), and a seating plan CSV.
+- **Print and export:** a two-page print (floor plan, then table-by-table guest lists), and the guest list can be exported as CSV.
 - **Works on any screen:** desktop, tablet and phone, in light and dark themes.
 
 ![3D view of the venue from above](screenshots/3d-overview.png)
@@ -83,7 +83,7 @@ On the live app, a full solve of the 400-guest sample seats every guest with zer
 ## Tools used
 
 - **AWS:** Amplify Gen 2, Amplify Hosting, AWS CDK, Step Functions, Lambda, AppSync, Cognito, CloudWatch
-- **App:** React, Vite, TypeScript, three.js (3D view), Vitest (43 tests)
+- **App:** React, Vite, TypeScript, three.js (3D view), Vitest (44 tests)
 - **AI tool:** Claude Code (Anthropic), used for planning, code generation, debugging and testing.
 
 ## Team Fury

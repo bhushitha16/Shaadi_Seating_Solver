@@ -46,6 +46,20 @@ const yes = (v: string | undefined) => /^(y|yes|true|1)$/i.test((v ?? '').trim()
 
 export const GUEST_HEADER = ['id', 'name', 'party_id', 'side', 'age_group', 'wheelchair', 'heater', 'knows', 'keep_apart_from'];
 
+/** Columns of a guest list to fill in and import; only `name` is required. */
+export const TEMPLATE_HEADER = ['name', 'party_id', 'side', 'age_group', 'wheelchair', 'heater', 'knows', 'keep_apart_from'];
+
+/** A guest-list template with example rows that show every allowed value. */
+export function guestTemplateCsv(): string {
+  return toCsv(TEMPLATE_HEADER, [
+    ['Kamla Devi Sharma', 'SHARMA-1', 'bride', 'elderly', 'yes', '', '', ''],
+    ['Rakesh Sharma', 'SHARMA-1', 'bride', 'middle-aged', 'no', 'prefer', 'Kamla Devi Sharma', 'Suresh Mathur'],
+    ['Diya Sharma', 'SHARMA-1', 'bride', 'child', 'no', 'neutral', '', ''],
+    ['Suresh Mathur', 'MATHUR-1', 'groom', 'senior citizen', 'no', 'avoid', '', ''],
+    ['Kabir Mathur', 'MATHUR-2', 'groom', 'teenager', 'no', 'avoid', 'Suresh Mathur', ''],
+  ]);
+}
+
 export interface ParsedGuests {
   guests: Guest[];
   keepApart: [string, string][];

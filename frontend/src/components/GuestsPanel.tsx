@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ageTag } from './AgeSelect';
-import { guestsToCsv, parseGuestsCsv } from '../../../shared/csv';
+import { guestsToCsv, guestTemplateCsv, parseGuestsCsv } from '../../../shared/csv';
 import { isChild, isElderly, MISSED_WARM } from '../../../shared/solver';
 import type { Guest, HeaterPref } from '../../../shared/solver';
 import { download, type Wedding } from '../store';
@@ -167,13 +167,9 @@ export function GuestsPanel(p: Props) {
           <button className="ghost" onClick={() => download('guests.csv', guestsToCsv(w.guests, w.constraints.keepApart))}>
             Export CSV
           </button>
-          <a
-            className="small-link"
-            href="data:text/csv;charset=utf-8,name%2Cparty_id%2Cside%2Cage_group%2Cwheelchair%2Cheater%2Cknows%2Ckeep_apart_from%0AKamla%20Devi%20Sharma%2CSHARMA-1%2Cbride%2Celderly%2Cno%2C%2C%2C%0ARakesh%20Sharma%2CSHARMA-2%2Cbride%2Cmiddle-aged%2Cno%2Cavoid%2C%2CSuresh%20Mathur%0ASuresh%20Mathur%2CMATHUR-1%2Cgroom%2Cmiddle-aged%2Cno%2C%2C%2C%0A"
-            download="guest-template.csv"
-          >
+          <button className="ghost" onClick={() => download('guest-list-template.csv', guestTemplateCsv())}>
             CSV template
-          </a>
+          </button>
         </div>
       </details>
     </div>

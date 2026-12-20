@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { planToCsv } from '../../shared/csv';
+import { guestTemplateCsv } from '../../shared/csv';
 import { FEATURES, nudgeDevice } from '../../shared/layout';
 import { climateLabel, seatUnits, suggestDevice, tableClimate, type DeviceKind, type DeviceSuggestion, type Guest, type SolveInput, type SolveMode } from '../../shared/solver';
 import { cloudEnabled, solve } from './api';
@@ -270,8 +270,8 @@ export default function App() {
           <details className="menu">
             <summary>⋯</summary>
             <div className="menu-body">
-              <button disabled={!plan} onClick={() => plan && download('seating-plan.csv', planToCsv(w.guests, w.tables, plan.assignment))}>
-                Export seating plan (CSV)
+              <button onClick={() => download('guest-list-template.csv', guestTemplateCsv())} title="Columns: name (required), party_id, side, age_group, wheelchair, heater, knows, keep_apart_from">
+                Download CSV template
               </button>
               <button
                 onClick={() => {
