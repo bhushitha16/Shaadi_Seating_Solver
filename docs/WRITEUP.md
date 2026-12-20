@@ -83,7 +83,7 @@ On the live app, a full solve of the 400-guest sample seats every guest with zer
 ## Tools used
 
 - **AWS:** Amplify Gen 2, Amplify Hosting, AWS CDK, Step Functions, Lambda, AppSync, Cognito, CloudWatch
-- **App:** React, Vite, TypeScript, three.js (3D view), Vitest (44 tests)
+- **App:** React, Vite, TypeScript, three.js (3D view), Vitest (47 tests)
 - **AI tool:** Claude Code (Anthropic), used for planning, code generation, debugging and testing.
 
 ## Team Fury

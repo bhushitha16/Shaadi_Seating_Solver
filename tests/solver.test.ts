@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeLateFamily, makeSampleWedding } from '../shared/sample';
 import { guestsToCsv, guestTemplateCsv, parseGuestsCsv, TEMPLATE_HEADER } from '../shared/csv';
-import { applyAutoZones, arrangeTables, deviceSpotFree, relocateDevices, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
+import { addTables, applyAutoZones, arrangeTables, rearrangeTables, deviceSpotFree, relocateDevices, distToFeature, hasStageView, inFrontOfStage, KEEP_CLEAR, placeHeaters, PRESETS, shamianaLayout, snapTablesToGrid } from '../shared/layout';
 import {
   BESIDE_HEATER,
   COOL_THRESHOLD,
@@ -359,5 +359,28 @@ describe('auto-arrange packs towards the stage', () => {
     expect(firstRow).toBeLessThanOrEqual(48 + KEEP_CLEAR.stage + 2);
     // apart from the wheelchair tables along the ramp, nothing in the back third when only 20 tables are needed
     expect(tables.filter((t) => !t.zones.includes('accessible')).every((t) => t.y < L.height * 0.7)).toBe(true);
+  });
+});
+
+describe('table count changes', () => {
+  const layout = shamianaLayout();
+  it('adds tables in free spots without moving existing ones', () => {
+    const base = arrangeTables(layout, 30, 10);
+    const added = addTables(base, layout, 5, 10);
+    expect(added).toHaveLength(5);
+    expect(added.map((t) => t.id)).toEqual(['T31', 'T32', 'T33', 'T34', 'T35']);
+    for (const a of added) for (const t of base) expect(Math.hypot(a.x - t.x, a.y - t.y)).toBeGreaterThanOrEqual(96);
+  });
+  it('reports when there is no room for more tables', () => {
+    const packed = arrangeTables(layout, 400, 10);
+    const full = [...packed, ...addTables(packed, layout, 200, 10)];
+    expect(addTables(full, layout, 3, 10)).toHaveLength(0);
+  });
+  it('re-arranges tables keeping ids, names and seats', () => {
+    const base = arrangeTables(layout, 20, 10).map((t, i) => ({ ...t, x: 300 + i, y: 300, capacity: i % 2 ? 8 : 10, name: `Custom ${i}` }));
+    const out = rearrangeTables(base, layout)!;
+    expect(out.map((t) => [t.id, t.name, t.capacity])).toEqual(base.map((t) => [t.id, t.name, t.capacity]));
+    const spots = new Set(out.map((t) => `${t.x},${t.y}`));
+    expect(spots.size).toBe(20);
   });
 });

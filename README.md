@@ -68,7 +68,7 @@ If the backend isn't deployed, the app runs **the same solver code in a Web Work
 ```bash
 npm install
 npm run dev          # http://localhost:5173 (browser solver)
-npm test             # 44 tests (solver, layouts, CSV)
+npm test             # 47 tests (solver, layouts, CSV)
 npm run typecheck    # frontend and backend
 npm run sample       # regenerate sample-data/*.csv
 ```

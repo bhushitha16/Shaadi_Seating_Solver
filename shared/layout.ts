@@ -277,6 +277,48 @@ export function arrangeTables(layout: VenueLayout, count: number, capacity: numb
   });
 }
 
+const tableNumber = (t: Table) => Number(t.id.replace(/\D/g, '')) || 0;
+
+/**
+ * Add `extra` tables in free spots without moving the existing ones. Spots come from a full auto-arrangement
+ * (so new tables line up with the room's rows), best first, skipping any that would crowd an existing table.
+ * Returns fewer than asked if there isn't room.
+ */
+export function addTables(existing: Table[], layout: VenueLayout, extra: number, capacity: number): Table[] {
+  if (extra <= 0) return [];
+  const minGap = 2 * TABLE_CLEARANCE;
+  const placed = existing.map((t) => ({ x: t.x, y: t.y }));
+  let next = Math.max(0, ...existing.map(tableNumber)) + 1;
+  const out: Table[] = [];
+  // grid spots first (they line up with auto-arranged rows), then a fine scan of the floor, nearest the stage first
+  const stage = layout.features.find((f) => f.kind === 'stage');
+  const sx = stage ? stage.x + stage.w / 2 : layout.width / 2;
+  const sy = stage ? stage.y + stage.h / 2 : 0;
+  const fine: { x: number; y: number }[] = [];
+  for (let y = 0; y <= layout.height; y += 8)
+    for (let x = 0; x <= layout.width; x += 8) if (canPlaceTable(x, y, layout)) fine.push({ x, y });
+  fine.sort((a, b) => (hasStageView(a.x, a.y, layout) ? 0 : 1e5) - (hasStageView(b.x, b.y, layout) ? 0 : 1e5) || Math.hypot(a.x - sx, a.y - sy) - Math.hypot(b.x - sx, b.y - sy));
+  const candidates = [...arrangeTables(layout, existing.length + extra, capacity), ...arrangeTables(layout, 400, capacity), ...fine];
+  for (const spot of candidates) {
+    if (out.length >= extra) break;
+    if (placed.some((q) => Math.hypot(q.x - spot.x, q.y - spot.y) < minGap)) continue;
+    placed.push({ x: spot.x, y: spot.y });
+    out.push({ id: `T${next}`, name: `Table ${next}`, capacity, zones: zonesFor(spot.x, spot.y, layout), x: spot.x, y: spot.y });
+    next++;
+  }
+  return out;
+}
+
+/** Re-lay out the existing tables neatly, keeping each table's id, name and seats. Null if they don't all fit. */
+export function rearrangeTables(tables: Table[], layout: VenueLayout): Table[] | null {
+  const capacity = Math.max(2, ...tables.map((t) => t.capacity));
+  const spots = arrangeTables(layout, tables.length, capacity);
+  if (spots.length < tables.length) return null;
+  const ordered = [...tables].sort((a, b) => tableNumber(a) - tableNumber(b));
+  const pos = new Map(ordered.map((t, i) => [t.id, spots[i]]));
+  return tables.map((t) => ({ ...t, x: pos.get(t.id)!.x, y: pos.get(t.id)!.y }));
+}
+
 // ---------------- Presets
 
 export interface VenuePreset {

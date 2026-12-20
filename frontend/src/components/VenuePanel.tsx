@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { arrangeTables, FEATURES, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../../shared/layout';
+import { addTables, arrangeTables, FEATURES, rearrangeTables, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../../shared/layout';
 import { makeDevices, makeTables } from '../../../shared/sample';
 import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
@@ -58,8 +58,9 @@ export function VenuePanel(p: Props) {
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
 
-  // ---- tables: count and size are a draft until "Apply and arrange"
-  const arrange = () => {
+  // ---- tables: count and seats are a draft until "Apply"; "Arrange" re-lays out the current tables
+  const usedSeats = (tableId: string) => w.plan ? w.guests.filter((g) => w.plan!.assignment[g.id] === tableId).reduce((sum, g) => sum + (g.wheelchair ? 1.5 : 1), 0) : 0;
+  const applyTables = () => {
     const count = Number(countText);
     const seats = Number(seatsText);
     const errors: string[] = [];
@@ -70,11 +71,39 @@ export function VenuePanel(p: Props) {
     if (!errors.length && count * seats < needSeats)
       errors.push(`${count} tables × ${seats} seats = ${count * seats} seats, but ${needSeats} are needed for ${w.guests.length} guests (a wheelchair counts as 1.5).`);
     if (errors.length) return setArrangeErrors(errors);
-    const tables = arrangeTables(w.layout, count, seats);
-    if (tables.length < count) return setArrangeErrors([`Only ${tables.length} of ${count} tables fit in this venue. Make the venue larger or use fewer, larger tables.`]);
+
+    // keep the lowest-numbered tables; remove from the back
+    const ordered = [...w.tables].sort((a, b) => (Number(a.id.replace(/\D/g, '')) || 0) - (Number(b.id.replace(/\D/g, '')) || 0));
+    const kept = ordered.slice(0, count);
+    const removed = ordered.slice(count);
+    const crowded = kept.filter((t) => usedSeats(t.id) > seats);
+    if (crowded.length)
+      return setArrangeErrors([`${crowded.map((t) => t.name).join(', ')} already ${crowded.length > 1 ? 'have' : 'has'} more than ${seats} seats in use. Choose more seats, or re-solve first.`]);
+    let added = addTables(kept, w.layout, count - kept.length, seats);
+    let keptPlaced = kept;
+    if (kept.length + added.length < count) {
+      // not enough free space: offer to lay out all tables again, which packs them more evenly
+      const spots = arrangeTables(w.layout, count, seats);
+      if (spots.length < count) return setArrangeErrors([`Only ${spots.length} tables of ${seats} seats fit in this venue. Enlarge the venue or choose fewer, larger tables.`]);
+      if (!confirm(`Only ${added.length} more table${added.length === 1 ? '' : 's'} fit${added.length === 1 ? 's' : ''} without moving the current ones. Re-arrange all ${count} tables to fit?`)) return;
+      keptPlaced = kept.map((t, i) => ({ ...t, x: spots[i].x, y: spots[i].y }));
+      let next = Math.max(0, ...kept.map((t) => Number(t.id.replace(/\D/g, '')) || 0)) + 1;
+      added = spots.slice(kept.length).map((sp) => ({ ...sp, id: `T${next}`, name: `Table ${next++}` }));
+    }
+    const displaced = removed.filter((t) => usedSeats(t.id) > 0);
+    if (displaced.length && !confirm(`${displaced.map((t) => t.name).join(', ')} ${displaced.length > 1 ? 'have' : 'has'} guests seated. Remove ${displaced.length > 1 ? 'them' : 'it'}? Use Repair plan afterwards to reseat those guests.`)) return;
     setArrangeErrors([]);
     p.clearSelection();
-    setTablesMovingDevices(tables, `${tables.length} tables of ${seats} arranged.`);
+    const tables = [...keptPlaced.map((t) => ({ ...t, capacity: seats })), ...added];
+    const change = added.length ? `${added.length} added` : removed.length ? `${removed.length} removed` : 'seats updated';
+    setTablesMovingDevices(tables, `${tables.length} tables of ${seats} seats (${change}).`);
+  };
+  const arrangeCurrent = () => {
+    const tables = rearrangeTables(w.tables, w.layout);
+    if (!tables) return setArrangeErrors([`The ${w.tables.length} tables don't all fit when arranged in rows. Enlarge the venue or use fewer tables.`]);
+    setArrangeErrors([]);
+    p.clearSelection();
+    setTablesMovingDevices(tables, `${tables.length} tables arranged.`);
   };
 
   // ---- venue size: edited as a draft, checked and applied only on "Apply"
@@ -250,23 +279,24 @@ export function VenuePanel(p: Props) {
         {w.tables.length} tables · {w.tables.reduce((s, t) => s + t.capacity, 0)} seats · {needSeats} required
       </p>
       <form
+        className="tables-form"
         onSubmit={(e) => {
           e.preventDefault();
-          arrange();
+          applyTables();
         }}
       >
         <div className="row gap">
-          <label className="field">
+          <label className="field grow">
             Tables
             <input type="number" inputMode="numeric" step="any" value={countText} aria-invalid={arrangeErrors.length > 0} onChange={(e) => (setCountText(e.target.value), setArrangeErrors([]))} />
           </label>
-          <label className="field">
+          <label className="field grow">
             Seats each
             <input type="number" inputMode="numeric" step="any" value={seatsText} aria-invalid={arrangeErrors.length > 0} onChange={(e) => (setSeatsText(e.target.value), setArrangeErrors([]))} />
           </label>
         </div>
         <p className="hint">
-          1 to {TABLES_MAX} tables, {SEATS_MIN} to {SEATS_MAX} seats each. Apply replaces the current tables.
+          1 to {TABLES_MAX} tables, {SEATS_MIN} to {SEATS_MAX} seats each. Apply adds or removes tables without moving the others.
         </p>
         {arrangeErrors.length > 0 && (
           <ul className="form-errors" role="alert">
@@ -275,21 +305,28 @@ export function VenuePanel(p: Props) {
             ))}
           </ul>
         )}
-        <button type="submit" className="primary">
-          Apply and arrange
-        </button>
+        <div className="btn-pair">
+          <button type="submit" className="primary">
+            Apply
+          </button>
+          <button type="button" onClick={arrangeCurrent} title="Re-lay out the current tables in neat rows in front of the stage">
+            Arrange tables
+          </button>
+        </div>
       </form>
-      <button
-        className="ghost"
-        onClick={() => {
-          const g = p.gridSize * UNITS_PER_METRE;
-          setTablesMovingDevices(snapTablesToGrid(w.tables, g, w.layout), `Tables aligned to the ${p.gridSize} m grid.`);
-        }}
-      >
-        Align tables to {p.gridSize} m grid
-      </button>
+      <div className="btn-stack">
+        <button
+          className="ghost"
+          onClick={() => {
+            const g = p.gridSize * UNITS_PER_METRE;
+            setTablesMovingDevices(snapTablesToGrid(w.tables, g, w.layout), `Tables aligned to the ${p.gridSize} m grid.`);
+          }}
+        >
+          Align tables to {p.gridSize} m grid
+        </button>
+      </div>
 
-      <div className="row gap wrap">
+      <div className="btn-pair">
         <button
           className="ghost"
           onClick={() => download('venue-layout.json', JSON.stringify({ layout: w.layout, tables: w.tables, devices: w.devices }, null, 2), 'application/json')}
