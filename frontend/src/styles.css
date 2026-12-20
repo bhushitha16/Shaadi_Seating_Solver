@@ -429,6 +429,8 @@ button.pulse { animation: pulse-gold 1.8s infinite; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 10px 16px; gap: 12px; }
 .stat-icon { color: var(--maroon); display: inline-flex; }
 .stat.good, .stat.bad { border-color: var(--line); }
+.stat { overflow: hidden; }
+.stat-label, .stat-sub { overflow-wrap: anywhere; line-height: 1.2; }
 .stat .stat-value { font-size: 19px; color: var(--ink); }
 .stat.good .stat-icon { color: var(--good); }
 .stat.bad .stat-icon, .stat.bad .stat-value { color: var(--bad); }

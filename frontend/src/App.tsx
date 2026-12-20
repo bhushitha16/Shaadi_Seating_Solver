@@ -113,6 +113,16 @@ export default function App() {
     }
   };
 
+  // First visit: solve the sample once so the full plan is on screen straight away.
+  const autoSolved = useRef(false);
+  useEffect(() => {
+    if (autoSolved.current || plan || !w.guests.length || localStorage.getItem('seatora:auto-solved')) return;
+    autoSolved.current = true;
+    localStorage.setItem('seatora:auto-solved', '1');
+    run('SOLVE');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ---- edits
   const setAgeGroup = (id: string, ageGroup: Guest['ageGroup']) => edit((x) => ({ guests: x.guests.map((g) => (g.id === id ? { ...g, ageGroup } : g)) }));
   const setHeaterPref = (id: string, heater: Guest['heater']) => edit((x) => ({ guests: x.guests.map((g) => (g.id === id ? { ...g, heater } : g)) }));
@@ -294,14 +304,14 @@ export default function App() {
           <>
             <Stat icon="people" label="Seats filled" value={`${w.guests.length - unseated}/${w.guests.length}`} />
             <Stat icon="shield" label="Rule violations" value={String(plan!.hardViolations)} tone={plan!.hardViolations ? 'bad' : 'good'} />
-            <Stat icon="flame" label="Warm-seat requests met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
-            <Stat icon="snow" label="Cool-seat requests met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} cool seats` : 'away from heaters'} />
-            <Stat icon="star" label="Parties seated together" value={`${stats.familiesTogether}/${stats.families}`} />
+            <Stat icon="flame" label="Warm requests met" value={`${stats.heaterMet}/${stats.heaterWanted}`} sub={`${stats.warmSeats} warm seats`} tone={stats.heaterMet === stats.heaterWanted ? 'good' : undefined} />
+            <Stat icon="snow" label="Cool requests met" value={`${stats.avoidMet}/${stats.avoidWanted}`} sub={stats.coolSeats ? `${stats.coolSeats} cool seats` : 'away from heaters'} />
+            <Stat icon="star" label="Parties together" value={`${stats.familiesTogether}/${stats.families}`} />
             <Stat
               icon="chip"
-              label="Solver"
-              value={plan!.solvedBy === 'aws-step-functions' ? 'AWS Step Functions' : 'Browser'}
-              sub={`${plan!.runs?.length ?? 1} runs${plan!.elapsedMs ? ` · ${(plan!.elapsedMs / 1000).toFixed(1)}s` : ''}`}
+              label={plan!.solvedBy === 'aws-step-functions' ? 'AWS Step Functions' : 'Browser solver'}
+              value={`${plan!.runs?.length ?? 1} runs`}
+              sub={plan!.elapsedMs ? `${(plan!.elapsedMs / 1000).toFixed(1)}s` : undefined}
             />
           </>
         ) : (
@@ -326,32 +336,6 @@ export default function App() {
           <span>{d.message}</span>
         </div>
       ))}
-
-      {!plan && (
-        <div className="guide">
-          <div className={`step ${w.guests.length ? 'done' : ''}`} onClick={() => setTab('guests')}>
-            <b>1</b>
-            <div>
-              <strong>Guests</strong>
-              <span>{w.guests.length ? `${w.guests.length} guests` : 'Import a guest list'}</span>
-            </div>
-          </div>
-          <div className={`step ${w.tables.length ? 'done' : ''}`} onClick={() => setTab('venue')}>
-            <b>2</b>
-            <div>
-              <strong>Venue</strong>
-              <span>Layout, heaters and coolers</span>
-            </div>
-          </div>
-          <div className="step go" onClick={() => run('SOLVE')}>
-            <b>3</b>
-            <div>
-              <strong>Solve</strong>
-              <span>Generate the seating plan</span>
-            </div>
-          </div>
-        </div>
-      )}
 
       <main
         className={`layout ${leftOpen ? '' : 'left-closed'} ${rightOpen ? '' : 'right-closed'}`}
