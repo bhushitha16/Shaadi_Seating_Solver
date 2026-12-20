@@ -6,9 +6,11 @@
 
 **Seat 400 guests at a winter wedding, where everyone wants the table next to the heater (and the young cousins want the cooler by the dance floor).**
 
-Built for WeMakeDevs × AWS Builder Center **Winter Hacks** (Dec 17–20, 2026).
+Built by **Team Fury** (Bhushitha Nagendra Kumar, M S Vijay Vignesh) for WeMakeDevs × AWS Builder Center **Winter Hacks** (Dec 17–20, 2026).
 
-Repository: https://github.com/bhushitha16/Shaadi_Seating_Solver · Writeup: [docs/WRITEUP.md](docs/WRITEUP.md)
+**Live app:** https://main.d1dxxt7u975znw.amplifyapp.com · Repository: https://github.com/bhushitha16/Shaadi_Seating_Solver · Writeup: [docs/WRITEUP.md](docs/WRITEUP.md)
+
+![Seatora floor plan](docs/screenshots/floor-plan.png)
 
 Upload a guest list, draw your venue (or start from a preset), place heaters and coolers, and press **Solve**. AWS Step Functions runs six solver attempts in parallel on Lambda and keeps the best plan. The plan:
 
@@ -16,11 +18,13 @@ Upload a guest list, draw your venue (or start from a preset), place heaters and
 - puts **wheelchair users at accessible tables** by the ramp (a wheelchair takes 1.5 seats, because a chair is removed)
 - keeps **the two uncles at separate tables**
 - keeps **families together** and keeps **toddlers off the table right beside a heater**
-- **explains every seat** ("Table 8 · warmth 0.6 · 🔥 wanted a heater, got a warm seat · with their whole family")
+- **explains every seat** (for example: "Table 8 (warm). Warm seat requested: seated near a heater. Seated with their full party.")
 
 When a family **RSVPs at the last minute**, press **Repair plan**. The new family is seated with as few other guests moved as possible, so place cards you've already printed stay valid. The **climate advisor** tells you where one more rented heater or cooler would help the most guests.
 
 **Your venue, your layout:** set the size in metres; drag and resize the stage, entrances, ramp, dance floor, buffet and pillars; click to add tables or auto-arrange them: tables go in front of the stage with a clear view, walkways by the ramp, entrance, dance floor and buffet stay open, wheelchair tables sit next to the ramp, and any heater or cooler left in the way is moved. Presets: lawn *shamiana*, banquet hall, rooftop terrace. Table zones follow the layout automatically (near an entrance = draughty, near the ramp = accessible, near the stage or dance floor = loud), and you can override them by hand. Layouts can be exported and re-imported as JSON.
+
+**See it in 3D:** open the solved plan as a 3D venue, click any guest, table, heater or cooler to fly to it and see its details, or choose **Sit here** for a 360° view from that guest's seat. The app works on desktop, tablet and phone.
 
 ## Where AWS fits
 
@@ -38,7 +42,7 @@ Execution logs → CloudWatch Logs (every run is visible as a graph in the Step 
 
 | Service | Role |
 |---|---|
-| **AWS Amplify Gen 2** | Infrastructure as code (`backend/amplify/`), hosting, CI/CD from Git |
+| **AWS Amplify Gen 2** | Backend as TypeScript code (`backend/amplify/`); Amplify Hosting serves the live app |
 | **AWS Step Functions (Express)** | Orchestrates validate → 6 parallel solver runs → pick best |
 | **AWS Lambda** | `start-solve` (AppSync resolver) and `solver-step` (the solver) |
 | **AWS AppSync** | The `solvePlan` GraphQL query |
@@ -78,7 +82,7 @@ npm run sandbox      # deploys a personal backend from backend/ and writes front
 npm run dev          # the app now solves on AWS Step Functions
 ```
 
-For the public URL: push this repo to GitHub, then in the AWS Amplify console choose **Create new app → GitHub → this repo/branch**. `amplify.yml` deploys the backend and the frontend together.
+For a public URL, either connect the repo in the AWS Amplify console (**Create new app → GitHub → this repo/branch**; `amplify.yml` then builds the backend and frontend on every push), or run `npm run build` and upload the contents of `frontend/dist` as a manual deployment. The live app above is a manual deployment of `frontend/dist`.
 
 ## Guest CSV format
 
@@ -116,7 +120,7 @@ Dependencies are installed once at the repository root.
 
 ## Credits
 
-Built with React, Vite, AWS Amplify Gen 2, AWS CDK and Vitest (all MIT or Apache-2.0). AI coding assistant: Claude Code. All code was written during the hackathon.
+Built with React, Vite, three.js, AWS Amplify Gen 2, AWS CDK and Vitest (all MIT or Apache-2.0). AI tool used: Claude Code (Anthropic), for planning, code generation, debugging and testing. All code was written during the hackathon.
 
 ## License
 
