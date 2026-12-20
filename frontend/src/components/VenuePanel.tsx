@@ -1,8 +1,18 @@
-import { useRef, useState } from 'react';
-import { arrangeTables, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../../shared/layout';
+import { useEffect, useRef, useState } from 'react';
+import { arrangeTables, FEATURES, fromMetres, placeHeaters, PRESETS, relocateDevices, snapTablesToGrid, toMetres, UNITS_PER_METRE, type VenueLayout } from '../../../shared/layout';
 import { makeDevices, makeTables } from '../../../shared/sample';
 import { COOL_THRESHOLD, tableClimate, WARM_THRESHOLD, type Device, type DeviceKind, type DeviceSuggestion, type Table } from '../../../shared/solver';
 import { download, nextGuestId, type Wedding } from '../store';
+import { SEAT_R } from '../seats';
+
+/** Realistic limits for a wedding venue, in metres. */
+const SIDE_MIN = 8;
+const SIDE_MAX = 100;
+const MAX_RATIO = 4;
+/** Least floor per guest, aisles included, at this plan's table spacing (the presets use 0.6 to 0.9). */
+const AREA_PER_GUEST = 0.6;
+/** A table's chairs must stay this far inside the walls, in plan units. */
+const TABLE_CLEARANCE = SEAT_R + 12;
 
 interface Props {
   wedding: Wedding;
@@ -32,7 +42,6 @@ export function VenuePanel(p: Props) {
   const [seats, setSeats] = useState(w.tables[0]?.capacity ?? 10);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const setLayout = (fn: (l: VenueLayout) => VenueLayout) => edit((x) => ({ layout: fn(x.layout) }));
 
   /** Swap in new tables and move any heater/cooler that ends up underneath them or on a feature. */
   const setTablesMovingDevices = (tables: Table[], done: string) => {
@@ -45,6 +54,70 @@ export function VenuePanel(p: Props) {
   };
 
   const needSeats = w.guests.reduce((s, g) => s + (g.wheelchair ? 1.5 : 1), 0);
+
+  // ---- venue size: edited as a draft, checked and applied only on "Apply"
+  const [draft, setDraft] = useState({ width: String(toMetres(w.layout.width)), depth: String(toMetres(w.layout.height)) });
+  const [sizeErrors, setSizeErrors] = useState<string[]>([]);
+  useEffect(() => {
+    setDraft({ width: String(toMetres(w.layout.width)), depth: String(toMetres(w.layout.height)) });
+    setSizeErrors([]);
+  }, [w.layout.width, w.layout.height]);
+  const sizeChanged = Number(draft.width) !== toMetres(w.layout.width) || Number(draft.depth) !== toMetres(w.layout.height);
+  const editDraft = (key: 'width' | 'depth', value: string) => {
+    setDraft((d) => ({ ...d, [key]: value }));
+    setSizeErrors([]);
+  };
+
+  const applySize = () => {
+    const wm = Number(draft.width);
+    const dm = Number(draft.depth);
+    const errors: string[] = [];
+    for (const [name, v] of [['Width', wm], ['Depth', dm]] as const) {
+      if (!draft[name === 'Width' ? 'width' : 'depth'].trim() || !Number.isFinite(v)) errors.push(`${name} must be a number.`);
+      else if (v < SIDE_MIN || v > SIDE_MAX) errors.push(`${name} must be between ${SIDE_MIN} m and ${SIDE_MAX} m.`);
+    }
+    if (!errors.length) {
+      if (Math.max(wm, dm) / Math.min(wm, dm) > MAX_RATIO) errors.push(`The longer side can be at most ${MAX_RATIO} times the shorter side.`);
+      const need = Math.ceil(needSeats * AREA_PER_GUEST);
+      if (wm * dm < need) errors.push(`${w.guests.length} guests need at least ${need} m² of floor; ${wm} × ${dm} m gives ${Math.round(wm * dm)} m².`);
+      const width = fromMetres(wm);
+      const height = fromMetres(dm);
+      const tooBig = w.layout.features.filter((f) => f.w > width || f.h > height);
+      if (tooBig.length) errors.push(`${tooBig.map((f) => f.label ?? FEATURES[f.kind].label).join(', ')} would not fit inside the venue.`);
+    }
+    if (errors.length) {
+      setSizeErrors(errors);
+      return;
+    }
+
+    const width = fromMetres(wm);
+    const height = fromMetres(dm);
+    const layout: VenueLayout = {
+      width,
+      height,
+      // keep each feature inside the new walls
+      features: w.layout.features.map((f) => ({ ...f, x: Math.min(Math.max(0, f.x), width - f.w), y: Math.min(Math.max(0, f.y), height - f.h) })),
+    };
+    const outside = w.tables.filter((t) => t.x < TABLE_CLEARANCE || t.y < TABLE_CLEARANCE || t.x > width - TABLE_CLEARANCE || t.y > height - TABLE_CLEARANCE);
+    let tables = w.tables;
+    if (outside.length) {
+      const sizes = new Map<number, number>();
+      for (const t of w.tables) sizes.set(t.capacity, (sizes.get(t.capacity) ?? 0) + 1);
+      const capacity = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
+      const arranged = arrangeTables(layout, w.tables.length, capacity);
+      if (arranged.length < w.tables.length) {
+        setSizeErrors([`Only ${arranged.length} of ${w.tables.length} tables fit in ${wm} × ${dm} m. Make the venue larger or use fewer tables.`]);
+        return;
+      }
+      if (!confirm(`${outside.length} table${outside.length > 1 ? 's' : ''} would be outside the new walls. Re-arrange all tables to fit ${wm} × ${dm} m?`)) return;
+      tables = arranged;
+    }
+    const { devices, moved } = relocateDevices(w.devices, tables, layout);
+    edit(() => ({ layout, tables, devices }));
+    p.clearSelection();
+    const notes = [outside.length && 'tables re-arranged', moved.length && `${moved.length} heater${moved.length > 1 ? 's or coolers' : ' or cooler'} moved`].filter(Boolean);
+    p.notify('info', `Venue set to ${wm} × ${dm} m${notes.length ? `; ${notes.join(', ')}` : ''}.`);
+  };
 
   return (
     <div className="panel">
@@ -110,16 +183,42 @@ export function VenuePanel(p: Props) {
         </button>
       </div>
 
-      <div className="row gap">
-        <label className="field grow">
-          Width (m)
-          <input type="number" min={6} max={80} step={1} value={toMetres(w.layout.width)} onChange={(e) => setLayout((l) => ({ ...l, width: Math.max(300, fromMetres(Number(e.target.value) || 6)) }))} />
-        </label>
-        <label className="field grow">
-          Depth (m)
-          <input type="number" min={6} max={80} step={1} value={toMetres(w.layout.height)} onChange={(e) => setLayout((l) => ({ ...l, height: Math.max(300, fromMetres(Number(e.target.value) || 6)) }))} />
-        </label>
-      </div>
+      <form
+        className="venue-size"
+        onSubmit={(e) => {
+          e.preventDefault();
+          applySize();
+        }}
+      >
+        <div className="row gap">
+          <label className="field grow">
+            Width (m)
+            <input type="number" inputMode="decimal" step="any" value={draft.width} aria-invalid={sizeErrors.length > 0} onChange={(e) => editDraft('width', e.target.value)} />
+          </label>
+          <label className="field grow">
+            Depth (m)
+            <input type="number" inputMode="decimal" step="any" value={draft.depth} aria-invalid={sizeErrors.length > 0} onChange={(e) => editDraft('depth', e.target.value)} />
+          </label>
+        </div>
+        <p className="hint">
+          Each side {SIDE_MIN} to {SIDE_MAX} m. At least {Math.ceil(needSeats * AREA_PER_GUEST)} m² for {w.guests.length} guests.
+        </p>
+        {sizeErrors.length > 0 && (
+          <ul className="form-errors" role="alert">
+            {sizeErrors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        )}
+        <div className="row gap">
+          <button type="submit" className="primary" disabled={!sizeChanged}>
+            Apply
+          </button>
+          <button type="button" className="ghost" disabled={!sizeChanged} onClick={() => setDraft({ width: String(toMetres(w.layout.width)), depth: String(toMetres(w.layout.height)) })}>
+            Reset
+          </button>
+        </div>
+      </form>
 
       </details>
 

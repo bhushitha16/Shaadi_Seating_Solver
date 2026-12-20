@@ -68,7 +68,11 @@ export default function App() {
   useEffect(() => {
     const el = planBox.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setFit({ w: Math.floor(e.contentRect.width) - 2, h: Math.floor(e.contentRect.height) - 2 }));
+    // On narrow screens the page scrolls, so the plan only needs to fit the width.
+    const ro = new ResizeObserver(([e]) => {
+      const narrow = window.matchMedia('(max-width: 1200px)').matches;
+      setFit({ w: Math.floor(e.contentRect.width) - 2, h: narrow ? 100000 : Math.floor(e.contentRect.height) - 2 });
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);

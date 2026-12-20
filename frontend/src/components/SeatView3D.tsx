@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { distToFeature, FEATURES, UNITS_PER_METRE, type Feature } from '../../../shared/layout';
 import { ageGroupInfo, climateLabel, seatUnits, tableClimate } from '../../../shared/solver';
+import { FEMALE, MALE } from '../../../shared/sample';
 import type { Wedding } from '../store';
 import { guestsByTable, seatAngles, SEAT_R, TABLE_R } from '../seats';
 import { HEATER_LABEL } from './GuestsPanel';
@@ -38,6 +39,18 @@ const CLOTHES = ['#24412f', '#3d6b50', '#7a9a7e', '#c9a45c', '#d9b56e', '#8a6a3f
 const TROUSERS = ['#2b2a24', '#3b3a33', '#4a3b2a', '#ece4d4'];
 const SKIN = ['#8d5a3b', '#a8704a', '#c48a5c', '#d9a77c', '#b5835a', '#7a4a2e'];
 const HAIR = ['#1b1612', '#2a1d14', '#3b2a1e'];
+
+const MALE_NAMES = new Set([...MALE, 'Ravi', 'Aditya', 'Surya', 'Shiva', 'Rahul', 'Ankit', 'Mohit', 'Sumit', 'Rishi', 'Ravindra', 'Abhishek'].map((n) => n.toLowerCase()));
+const FEMALE_NAMES = new Set(FEMALE.map((n) => n.toLowerCase()));
+/** Guests have no gender field, so guess from the first name to dress the 3D figure. */
+function looksFemale(name: string, h: number): boolean {
+  const first = name.trim().split(/\s+/)[0].toLowerCase();
+  if (FEMALE_NAMES.has(first)) return true;
+  if (MALE_NAMES.has(first)) return false;
+  if (/(a|i|ee|ya)$/.test(first)) return true;
+  if (/[bcdfghjklmnpqrstvwxz]$/.test(first)) return false;
+  return h % 2 === 0;
+}
 
 function hash(s: string): number {
   let h = 0;
@@ -339,7 +352,7 @@ export default function SeatView3D({ wedding: w, guestId, dark, onClose }: Props
         if (!c.guest) continue;
         const g = c.guest;
         const h = hash(g.id);
-        const female = h % 2 === 0;
+        const female = looksFemale(g.name, h);
         const older = g.ageGroup === 'senior' || g.ageGroup === 'elderly';
         const torso = CLOTHES[h % CLOTHES.length];
         person(kit.at(fr), {
@@ -350,6 +363,8 @@ export default function SeatView3D({ wedding: w, guestId, dark, onClose }: Props
           accent: female ? CLOTHES[(h + 5) % CLOTHES.length] : torso === '#efe2c4' ? '#c9a45c' : '#efe2c4',
           longHair: female,
           child: g.ageGroup === 'toddler' || g.ageGroup === 'child',
+          older,
+          seed: h >> 6,
         });
         const small = g.ageGroup === 'toddler' || g.ageGroup === 'child';
         const inward = new THREE.Vector3(tx - x, 0, tz - z).normalize();
@@ -523,14 +538,43 @@ export default function SeatView3D({ wedding: w, guestId, dark, onClose }: Props
     };
     let drag: { x: number; y: number; sx: number; sy: number; pan: boolean } | null = null;
     const c = renderer.domElement;
+    // two fingers pinch to zoom on touch screens
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const spread = () => {
+      const [a, b] = [...touches.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    const zoomBy = (factor: number) => {
+      if (curMode === 'seat') camera.fov = Math.max(30, Math.min(95, camera.fov * factor));
+      else {
+        const off = pos.clone().sub(tgt);
+        pos.copy(tgt).add(off.setLength(Math.max(1.2, Math.min(span * 2.2, off.length() * factor))));
+      }
+    };
     const down = (e: PointerEvent) => {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        pinch = spread();
+        drag = null;
+        anim = null;
+        return;
+      }
       drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey };
       anim = null;
       c.setPointerCapture(e.pointerId);
     };
     let hoverQueued = false;
     const move = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && pinch) {
+        const d = spread();
+        if (d > 0) zoomBy(pinch / d);
+        pinch = d;
+        return;
+      }
       if (!drag) {
+        if (e.pointerType === 'touch') return;
         if (hoverQueued) return;
         hoverQueued = true;
         requestAnimationFrame(() => {
@@ -568,6 +612,8 @@ export default function SeatView3D({ wedding: w, guestId, dark, onClose }: Props
       }
     };
     const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (touches.size < 2) pinch = 0;
       if (drag && e.button === 0 && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) {
         const h = pick(e);
         if (h) select(h.pick);
@@ -590,7 +636,11 @@ export default function SeatView3D({ wedding: w, guestId, dark, onClose }: Props
       else if (selRef.current) select(null);
       else closeRef.current();
     };
-    const cancel = () => (drag = null);
+    const cancel = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      pinch = 0;
+      drag = null;
+    };
     const leave = () => setHover(null);
     const noMenu = (e: Event) => e.preventDefault();
     c.addEventListener('pointerdown', down);

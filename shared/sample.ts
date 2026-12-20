@@ -6,8 +6,8 @@ import { ageGroupFromAge } from './solver/warmth';
 import { shamianaLayout, zonesFor, type VenueLayout } from './layout';
 import type { Constraints, Device, Guest, HeaterPref, Side, Table } from './solver/types';
 
-const MALE = ['Rakesh', 'Suresh', 'Mahesh', 'Ramesh', 'Anil', 'Sunil', 'Vijay', 'Ajay', 'Sanjay', 'Manoj', 'Deepak', 'Rajesh', 'Alok', 'Vivek', 'Rohit', 'Amit', 'Nikhil', 'Arjun', 'Kabir', 'Ishaan', 'Aarav', 'Vihaan', 'Rohan', 'Kunal', 'Yash', 'Harsh', 'Pranav', 'Gopal', 'Mohan', 'Shyam', 'Hari', 'Girish', 'Naveen', 'Tarun', 'Varun', 'Siddharth', 'Dev', 'Om', 'Krishna', 'Lakshman'];
-const FEMALE = ['Kamla', 'Savitri', 'Shanti', 'Sushila', 'Usha', 'Asha', 'Meena', 'Rekha', 'Sunita', 'Anita', 'Neha', 'Pooja', 'Priya', 'Kavita', 'Swati', 'Ritu', 'Shalini', 'Divya', 'Ananya', 'Diya', 'Myra', 'Aadhya', 'Saanvi', 'Isha', 'Tanvi', 'Riya', 'Sneha', 'Nisha', 'Geeta', 'Lata', 'Radha', 'Parvati', 'Lalita', 'Vandana', 'Jyoti', 'Mansi', 'Kiara', 'Anika', 'Pari', 'Tara'];
+export const MALE = ['Rakesh', 'Suresh', 'Mahesh', 'Ramesh', 'Anil', 'Sunil', 'Vijay', 'Ajay', 'Sanjay', 'Manoj', 'Deepak', 'Rajesh', 'Alok', 'Vivek', 'Rohit', 'Amit', 'Nikhil', 'Arjun', 'Kabir', 'Ishaan', 'Aarav', 'Vihaan', 'Rohan', 'Kunal', 'Yash', 'Harsh', 'Pranav', 'Gopal', 'Mohan', 'Shyam', 'Hari', 'Girish', 'Naveen', 'Tarun', 'Varun', 'Siddharth', 'Dev', 'Om', 'Krishna', 'Lakshman'];
+export const FEMALE = ['Kamla', 'Savitri', 'Shanti', 'Sushila', 'Usha', 'Asha', 'Meena', 'Rekha', 'Sunita', 'Anita', 'Neha', 'Pooja', 'Priya', 'Kavita', 'Swati', 'Ritu', 'Shalini', 'Divya', 'Ananya', 'Diya', 'Myra', 'Aadhya', 'Saanvi', 'Isha', 'Tanvi', 'Riya', 'Sneha', 'Nisha', 'Geeta', 'Lata', 'Radha', 'Parvati', 'Lalita', 'Vandana', 'Jyoti', 'Mansi', 'Kiara', 'Anika', 'Pari', 'Tara'];
 
 interface Clan {
   surname: string;

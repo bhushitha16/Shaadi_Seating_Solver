@@ -83,6 +83,26 @@ export class Kit {
   torus(b: Batch, p: V3, geo: THREE.BufferGeometry, c: THREE.ColorRepresentation, ry = 0, rx = 0, sy = 1) {
     this.put(b, geo, tr(p[0], p[1], p[2], 1, sy, 1, ry, rx), c);
   }
+  /** A thin band around the line from a to z, centred at a (bangles, cuffs). */
+  ring(b: Batch, a: V3, z: V3, r: number, h: number, c: THREE.ColorRepresentation) {
+    const d = new THREE.Vector3(...z).sub(new THREE.Vector3(...a)).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    this.put(b, U.cylLo, new THREE.Matrix4().compose(new THREE.Vector3(...a), q, new THREE.Vector3(r, h, r)), c);
+  }
+  /** A flat strip of cloth from a to z, w wide, lying roughly face-on to the front (-Z). */
+  strip(b: Batch, a: V3, z: V3, w: number, c: THREE.ColorRepresentation, t = 0.014, face: V3 = [0, 0, -1]) {
+    const va = new THREE.Vector3(...a);
+    const vz = new THREE.Vector3(...z);
+    const y = vz.clone().sub(va);
+    const len = y.length();
+    y.normalize();
+    const f = new THREE.Vector3(...face);
+    const n = f.addScaledVector(y, -f.dot(y)).normalize();
+    const x = new THREE.Vector3().crossVectors(y, n).normalize();
+    const basis = new THREE.Matrix4().makeBasis(x, y, n);
+    basis.setPosition(va.add(vz).multiplyScalar(0.5));
+    this.put(b, U.box, basis.multiply(new THREE.Matrix4().makeScale(w, len + w * 0.3, t)), c);
+  }
   /** A rounded limb or rod between two points. */
   limb(b: Batch, a: V3, z: V3, r: number, c: THREE.ColorRepresentation) {
     const va = new THREE.Vector3(...a);
@@ -110,35 +130,164 @@ export interface PersonLook {
   skin: string;
   hair: string;
   accent: string;
+  /** Women wear a saree, lehenga or salwar kurta; men a kurta, Nehru jacket or suit. */
   longHair: boolean;
   child: boolean;
+  older?: boolean;
+  /** Picks the outfit, hairstyle and small details. */
+  seed?: number;
+}
+
+const TINY = new THREE.SphereGeometry(1, 7, 5);
+const RIM = new THREE.TorusGeometry(0.021, 0.0035, 5, 14);
+const shade = (c: string, f: number) => '#' + new THREE.Color(c).multiplyScalar(f).getHexString();
+
+// Head: an ellipsoid centred at HEAD with radii HR; the face looks along -Z.
+const HEAD: V3 = [0, 1.2, 0.04];
+const HR: V3 = [0.1, 0.112, 0.1];
+/** Z of the face surface at (x, y), nudged out by `out`. */
+function faceZ(x: number, y: number, out = 0) {
+  const dy = (y - HEAD[1]) / HR[1];
+  const dx = x / HR[0];
+  return HEAD[2] - HR[2] * Math.sqrt(Math.max(0, 1 - dy * dy - dx * dx)) - out;
 }
 
 /** A seated person; the frame is the chair centre on the floor, facing the table. */
 export function person(k: Kit, look: PersonLook) {
   if (look.child) k.frame = k.frame.clone().multiply(tr(0, 0.47, 0)).multiply(tr(0, 0, 0, 0.72)).multiply(tr(0, -0.47, 0));
   const m = k.matte;
-  const { torso, legs, skin, hair } = look;
+  const { torso, legs, skin, hair, accent } = look;
+  const female = look.longHair;
+  const seed = look.seed ?? 0;
+  const style = seed % 3;
+  const ell = (b: Batch, p: V3, r: V3, c: string, geo: THREE.BufferGeometry = TINY) => k.put(b, geo, tr(p[0], p[1], p[2], r[0], r[1], r[2]), c);
+
+  // ---- outfit
+  const saree = female && style === 0;
+  const lehenga = female && style === 1;
+  const jacket = !female && style === 1;
+  const suit = !female && style === 2 && !look.child;
+  const outer = suit ? '#2b2f36' : jacket ? accent : torso;
+  const sleeve = suit ? '#2b2f36' : torso;
+
+  // legs and feet
   k.box(m, [0, 0.53, 0.03], [0.34, 0.13, 0.3], legs);
   for (const s of [-1, 1]) {
     k.limb(m, [s * 0.09, 0.54, 0.02], [s * 0.1, 0.54, -0.38], 0.068, legs); // thigh
     k.limb(m, [s * 0.1, 0.52, -0.4], [s * 0.1, 0.1, -0.44], 0.052, legs); // shin
-    k.box(m, [s * 0.1, 0.04, -0.49], [0.1, 0.07, 0.22], '#2a2420'); // foot
-    k.limb(m, [s * 0.2, 0.99, 0.06], [s * 0.23, 0.78, -0.05], 0.05, torso); // upper arm
-    k.limb(m, [s * 0.23, 0.78, -0.05], [s * 0.15, 0.8, -0.3], 0.042, skin); // forearm
-    k.sphere(m, [s * 0.14, 0.8, -0.33], 0.045, skin, 1, true); // hand
+    k.box(m, [s * 0.1, 0.04, -0.49], [0.1, 0.07, 0.22], female ? '#8a5a2b' : '#2a2420'); // shoe
   }
+  if (saree || lehenga) {
+    // skirt over the lap that falls to the floor in front of the shins
+    k.box(m, [0, 0.57, -0.15], [0.38, 0.09, 0.48], legs);
+    k.box(m, [0, 0.3, -0.47], [lehenga ? 0.44 : 0.36, 0.54, 0.09], legs);
+    k.box(m, [0, 0.36, 0.0], [lehenga ? 0.46 : 0.4, 0.34, 0.34], legs);
+    k.box(k.metal, [0, 0.06, -0.47], [lehenga ? 0.45 : 0.37, 0.05, 0.1], lehenga ? '#c9a45c' : accent); // border
+  } else {
+    // kurta or jacket hem over the lap
+    k.box(m, [0, 0.6, -0.1], [0.37, 0.045, suit ? 0.16 : 0.3], outer);
+  }
+
+  // body
   k.limb(m, [0, 0.64, 0.05], [0, 0.93, 0.06], 0.155, torso);
   k.box(m, [0, 0.82, 0.05], [0.34, 0.3, 0.2], torso);
-  k.limb(m, [-0.19, 1.0, 0.06], [0.19, 1.0, 0.06], 0.06, torso);
-  k.cyl(m, [0, 1.08, 0.05], 0.048, 0.1, skin, true);
-  k.sphere(m, [0, 1.2, 0.04], 0.1, skin, 1.12);
-  k.sphere(m, [0, 1.235, 0.03], 0.103, hair, 0.92); // hair covers the top and back of the head
-  if (look.longHair) {
-    k.box(m, [0, 1.07, 0.13], [0.18, 0.28, 0.06], hair);
-    k.limb(m, [-0.16, 1.0, 0.0], [0.14, 0.68, -0.09], 0.036, look.accent); // dupatta
+  k.limb(m, [-0.19, 1.0, 0.06], [0.19, 1.0, 0.06], 0.06, sleeve);
+  if (jacket || suit) {
+    k.limb(m, [0, 0.66, 0.05], [0, 0.92, 0.06], 0.162, outer);
+    k.limb(m, [-0.19, 1.0, 0.06], [0.19, 1.0, 0.06], 0.064, outer);
+  }
+  if (suit) {
+    k.box(m, [0, 0.93, -0.112], [0.075, 0.13, 0.012], '#f4f1ea'); // shirt
+    k.box(m, [0, 0.86, -0.12], [0.026, 0.2, 0.01], accent); // tie
+  } else if (!female) {
+    k.box(m, [0, 0.87, -0.111], [0.034, 0.21, 0.01], jacket ? torso : accent); // placket
+    for (const y of [0.95, 0.88, 0.81]) ell(k.metal, [0, y, -0.12], [0.009, 0.009, 0.006], '#c9a45c');
+    k.cyl(m, [0, 1.05, 0.05], 0.056, 0.045, jacket ? accent : torso, true); // mandarin collar
   } else {
-    k.box(m, [0, 0.98, -0.05], [0.12, 0.06, 0.04], look.accent); // collar
+    k.box(m, [0, 0.995, -0.045], [0.2, 0.035, 0.05], shade(torso, 0.8)); // neckline trim
+  }
+
+  // arms: men have full sleeves, women short sleeves and bangles
+  for (const s of [-1, 1]) {
+    k.limb(m, [s * 0.2, 0.99, 0.06], [s * 0.23, 0.78, -0.05], 0.05, sleeve);
+    k.limb(m, [s * 0.23, 0.78, -0.05], [s * 0.15, 0.8, -0.3], female ? 0.04 : 0.045, female ? skin : sleeve);
+    k.sphere(m, [s * 0.14, 0.8, -0.33], 0.042, skin, 1, true);
+    const wrist: V3 = [s * 0.156, 0.8, -0.27];
+    const elbow: V3 = [s * 0.23, 0.78, -0.05];
+    if (female) for (const o of [0, 0.014]) k.ring(k.metal, [wrist[0] + s * o * 0.3, 0.8, wrist[2] + o], elbow, 0.043, 0.008, '#c9a45c'); // bangles
+    else k.ring(m, [s * 0.158, 0.8, -0.262], elbow, 0.047, 0.026, suit ? '#f4f1ea' : shade(sleeve, 0.9)); // cuff
+  }
+
+  // draped cloth follows the chest: a saree pallu over the left shoulder, or a dupatta across both
+  const chestZ = (x: number) => 0.05 - Math.sqrt(Math.max(0, 0.155 * 0.155 - x * x)) - 0.012;
+  const drape = (pts: [number, number][], w: number, c: string, b: Batch = m) => {
+    const p3: V3[] = pts.map(([x, y]) => [x, y, chestZ(x)]);
+    for (let i = 1; i < p3.length; i++) k.strip(b, p3[i - 1], p3[i], w, c);
+  };
+  const path = (n: number, f: (t: number) => [number, number]) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+  if (saree) {
+    drape(path(5, (t) => [-0.12 + 0.19 * t, 1.03 - 0.33 * t]), 0.085, legs);
+    k.limb(m, [-0.12, 1.03, -0.06], [-0.16, 1.07, 0.02], 0.032, legs); // over the shoulder
+    k.limb(m, [-0.16, 1.07, 0.02], [-0.17, 1.065, 0.08], 0.032, legs);
+    k.strip(m, [-0.17, 1.065, 0.08], [-0.19, 0.72, 0.22], 0.12, legs); // falls down the back
+    drape(path(5, (t) => [-0.1 + 0.19 * t, 1.0 - 0.33 * t]).map(([x, y]) => [x, y + 0.03] as [number, number]), 0.016, accent);
+  } else if (female) {
+    drape(path(8, (t) => {
+      const x = -0.15 + 0.3 * t;
+      return [x, 0.885 + 0.17 * Math.pow(Math.abs(x) / 0.15, 1.6)];
+    }), 0.06, accent);
+    for (const s2 of [-1, 1]) {
+      k.strip(m, [s2 * 0.16, 1.065, 0.07], [s2 * 0.15, 1.05, 0.0], 0.07, accent);
+      k.strip(m, [s2 * 0.16, 1.065, 0.08], [s2 * 0.17, 0.74, 0.21], 0.09, accent);
+    }
+  }
+
+  // ---- head
+  k.cyl(m, [0, 1.08, 0.05], 0.046, 0.1, skin, true);
+  ell(m, HEAD, HR, skin, U.sph);
+  for (const s of [-1, 1]) {
+    ell(m, [s * 0.098, 1.195, 0.05], [0.018, 0.03, 0.022], skin); // ear
+    if (female) ell(k.metal, [s * 0.1, 1.16, 0.045], [0.008, 0.008, 0.008], '#d8b35c'); // earring
+  }
+
+  // face
+  const lip = shade(skin, 0.68);
+  for (const s of [-1, 1]) {
+    const ex = s * 0.034;
+    ell(m, [ex, 1.212, faceZ(ex, 1.212, -0.004)], [0.017, 0.011, 0.008], '#f6f1ea'); // eye white
+    ell(m, [ex, 1.211, faceZ(ex, 1.211, 0.002)], [0.0085, 0.0085, 0.005], '#1d1410'); // iris
+    k.box(m, [ex + s * 0.002, 1.238, faceZ(ex, 1.238, 0.003)], [0.036, 0.007, 0.008], look.older ? '#9a948b' : shade(hair, 0.9), 0, 0, s * 0.1); // brow
+  }
+  ell(m, [0, 1.185, faceZ(0, 1.185, 0.006)], [0.013, 0.024, 0.016], shade(skin, 0.93)); // nose
+  k.box(m, [0, 1.148, faceZ(0, 1.148, 0.002)], [0.036, 0.008, 0.008], female ? '#a3474b' : lip); // mouth
+  if (female) ell(m, [0, 1.262, faceZ(0, 1.262, 0.002)], [0.006, 0.006, 0.004], '#b3202c'); // bindi
+  if (!female && !look.child && seed % 4 === 1) {
+    k.box(m, [0, 1.165, faceZ(0, 1.165, 0.004)], [0.05, 0.011, 0.01], hair); // moustache
+    ell(m, [0, 1.125, 0.03], [0.09, 0.055, 0.088], hair); // beard
+  }
+  if (look.older && seed % 2 === 0) {
+    for (const s of [-1, 1]) k.put(m, RIM, tr(s * 0.034, 1.212, faceZ(s * 0.034, 1.212, 0.012)), '#2a2622');
+    k.box(m, [0, 1.215, faceZ(0, 1.215, 0.012)], [0.026, 0.004, 0.004], '#2a2622');
+  }
+
+  // ---- hair: a cap that leaves the forehead and face clear, then the style
+  ell(m, [0, 1.245, 0.06], [0.106, 0.09, 0.1], hair, U.sph);
+  if (female) {
+    if (style === 0) {
+      ell(m, [0, 1.21, 0.165], [0.06, 0.055, 0.05], hair, U.sph); // bun
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        ell(m, [Math.cos(a) * 0.058, 1.21 + Math.sin(a) * 0.052, 0.17], [0.012, 0.012, 0.012], '#fbf6ea'); // gajra
+      }
+    } else if (style === 1) {
+      k.limb(m, [0, 1.18, 0.15], [0, 0.98, 0.2], 0.034, hair); // braid
+      k.limb(m, [0, 0.98, 0.2], [0, 0.8, 0.23], 0.028, hair);
+    } else {
+      ell(m, [0, 1.06, 0.12], [0.11, 0.17, 0.06], hair, U.sph); // open hair down the back
+      for (const s of [-1, 1]) ell(m, [s * 0.088, 1.15, 0.08], [0.03, 0.1, 0.06], hair, U.sph);
+    }
+  } else if (!look.older || seed % 3) {
+    ell(m, [0.015, 1.3, -0.025], [0.085, 0.03, 0.05], hair, U.sph); // swept front
   }
 }
 
